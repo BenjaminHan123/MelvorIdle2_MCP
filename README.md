@@ -1,32 +1,48 @@
 # Melvor Idle 2 Guide MCP
 
-A read-only Model Context Protocol server for the Melvor Idle 2 wiki, calculators, and player progress comparisons. It is an independent fan project.
+Ask your AI assistant how to find an item, plan a crafting goal, compare money-making methods, or check whether you can idle a fight in Melvor Idle 2. You can also share your skill levels and bank counts to see what you still need for a recipe.
 
-**Data source** — [Melvor Idle 2 Guide](https://melvoridle2guide.com/). The server reads the site's published [guide API](https://melvoridle2guide.com/api/guide/v1/index.json), [search index](https://melvoridle2guide.com/search-index.json), and public guide pages. Recipes, XP thresholds, drop rates, and calculator presets follow the website's published data.
+## Get started
 
-## Connect to the hosted server
+Use an AI assistant that supports remote MCP servers.
 
-Set the transport to **Streamable HTTP** and the URL to `https://melvoridle2guide.com/mcp`. No sign-in or API key is required. The server's name in the Official MCP Registry is `com.melvoridle2guide/guide`.
+1. Open your assistant's MCP settings and add a server named **Melvor Idle 2 Guide**.
+2. Choose **Streamable HTTP** and enter `https://melvoridle2guide.com/mcp`.
+3. Enable the server and try one of the questions below in chat.
 
-Try asking your assistant to find the sources for Penril Herb, calculate the odds of a Silver Topaz Ring in 100 Golbin Ambusher kills, or plan the materials for three Copper Swords.
+The hosted server needs no API key or sign-in. If your client can install from the Official MCP Registry, search for `com.melvoridle2guide/guide`. [Registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/com.melvoridle2guide%2Fguide/versions/1.0.0)
 
-| Tool | Purpose |
+## What can I ask?
+
+These questions work without sharing a save.
+
+| I want to… | Try asking |
 | --- | --- |
-| `search_wiki` | Find wiki entries and quest steps. Select `Action` or `Income route` to search calculator presets. |
-| `get_wiki_entry` | Read an entry by ID, including source links, tables, and specific sections. |
-| `calculate_xp` | Estimate actions, XP, time, and material shortages. |
-| `calculate_drop` | Estimate drop probability, expected items, and GP. |
-| `calculate_gp` | Compare net GP, hourly earnings, and time to a goal. |
-| `check_idle_combat` | Check the Auto Eat damage margin and estimate food use. |
-| `read_player_save` | Compare an explicitly shared player snapshot with a published recipe. |
+| Find an item or finish a quest step | “Where can I get Penril Herb? Link me to the guide.” |
+| Plan crafting or training | “How many materials do I need for three Copper Swords, and how much XP will I earn?” |
+| Estimate drop odds | “What's the chance of getting at least one Silver Topaz Ring in 100 Golbin Ambusher kills?” |
+| Work toward a GP goal | “If I already have the copper supplies, how much GP per hour can I make, and how long would 10,000 GP take?” |
+| Check whether I can idle combat | “I have 400 max HP and the enemy can hit 101. Is it safe to idle with my Auto Eat settings? Ask me for any settings you need.” |
 
-## Share player progress
+## Compare a recipe with my own progress
 
-On the [My character page](https://melvoridle2guide.com/character/#share-character), select a save folder, a `.sav` file, or the game's exported save string. The browser decodes the save on your device. Choose the fields you want to share, then paste or attach the resulting JSON to the assistant conversation. The snapshot omits the character name, save UUID, and original save bytes.
+1. Open [My character](https://melvoridle2guide.com/character/#share-character) on the guide site. Choose your save folder, select a `.sav` file, paste the game's exported save string, or choose **Use saved guide character** if you already entered your progress on the site.
+2. Select **Skills** and **Bank counts** for a recipe comparison. Review the preview, then copy or download the JSON and share it in your assistant's chat.
+3. Ask “Using my shared progress, can I craft Copper Swords at my current level? I want three in my bank. What am I missing?”
 
-### Find saves from a desktop MCP client
+Your browser reads the save on your device. The export includes only the fields you select and omits your character name, save ID, and original save.
 
-For a client that supports local stdio servers, clone this repository and run `npm ci` with Node.js 22.12 or newer. Point the client at the absolute path to `scripts/mcp-local.mjs`.
+### Read saves directly from a desktop assistant
+
+If your desktop assistant supports local **stdio** MCP servers, you can authorize it to read a save on your computer and skip the export step. Install Node.js 22.12 or newer and run these commands.
+
+```sh
+git clone https://github.com/BenjaminHan123/MelvorIdle2_MCP.git
+cd MelvorIdle2_MCP
+npm ci
+```
+
+Add the following to your client's MCP configuration if it uses `mcpServers`. Replace the example path with the absolute path to your copy of the script. In clients with a setup form, use the same command and arguments.
 
 ```json
 {
@@ -44,7 +60,13 @@ For a client that supports local stdio servers, clone this repository and run `n
 }
 ```
 
-The flags enable `read_local_player_save` for the selected fields. Use `--share-totals` to include total level and GP. Windows discovery looks under `%APPDATA%\Games By Malcs\Melvor Idle 2` for `saves` and `steam\<SteamID>\saves`. When several saves are found, choose one by modification time. To use a specific save or a different operating system, add `--save-file` followed by the absolute path to your `.sav` file. The decoder supports save format versions 29–31.
+The flags in the example allow the assistant to read skill progress and bank counts. Add `--share-totals` only if you also want to share total level and GP. At least one share flag is required to enable local save reading.
+
+On Windows, the local server looks for offline and Steam saves under `%APPDATA%\Games By Malcs\Melvor Idle 2`. If it finds several, choose one by its last modified time when the assistant asks. If discovery finds nothing, or if you use another operating system, add `--save-file` and the absolute path to your `.sav` as two launch arguments. The decoder supports save format versions 29–31.
+
+## Where the data comes from
+
+This independent, read-only fan project uses published wiki pages, search data, recipes, XP thresholds, drop rates, and calculator presets from Melvor Idle 2 Guide. Guide answers and calculations follow the site's published data as it updates. [Melvor Idle 2 Guide](https://melvoridle2guide.com/) · [Guide API](https://melvoridle2guide.com/api/guide/v1/index.json)
 
 ## Develop and test
 
