@@ -1,0 +1,11 @@
+node_modules/
+.wrangler/
+.npm-cache/
+.dev.vars*
+.env*
+.mcpregistry_*
+mcp-registry-auth
+*.pem
+*.key
+*.sav
+*.sqlite*

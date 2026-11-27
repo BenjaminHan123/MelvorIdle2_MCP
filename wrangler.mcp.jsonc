@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "melvoridle2guide-mcp",
+  "main": "src/mcp/worker.ts",
+  "compatibility_date": "2026-11-27",
+  "minify": true,
+  "workers_dev": false,
+  "preview_urls": false,
+  "keep_vars": true,
+  "routes": [
+    { "pattern": "melvoridle2guide.com/mcp", "zone_name": "melvoridle2guide.com" },
+    { "pattern": "melvoridle2guide.com/.well-known/mcp-registry-auth", "zone_name": "melvoridle2guide.com" }
+  ]
+}

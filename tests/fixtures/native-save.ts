@@ -1,0 +1,43 @@
+import { constants, createBrotliCompress } from 'node:zlib';
+
+const i32 = (value: number) => { const buffer = Buffer.alloc(4); buffer.writeInt32LE(value); return buffer; };
+const i64 = (value: bigint) => { const buffer = Buffer.alloc(8); buffer.writeBigInt64LE(value); return buffer; };
+const f64 = (value: number) => { const buffer = Buffer.alloc(8); buffer.writeDoubleLE(value); return buffer; };
+const text = (value: string) => { const bytes = Buffer.from(value); return Buffer.concat([Buffer.from([bytes.length]), bytes]); };
+const region = (...fields: Buffer[]) => {
+  const data = Buffer.concat(fields);
+  return Buffer.concat([i32(data.length), data]);
+};
+
+export function saveData(version = 31, quantity = 3) {
+  const bankTab = Buffer.concat([
+    i32(20), i32(1), i32(1000), Buffer.from([1, 1]), i32(2),
+    i32(quantity), Buffer.from([0, 0]), text('MelvorBase:CopperBar'),
+    i32(0), Buffer.from([1, 0]), text('MelvorBase:Stone'),
+    text('Main'), i32(0),
+  ]);
+  return Buffer.concat([
+    i32(version), Buffer.alloc(16), text('Unshared name'), text('Test'), i64(0n),
+    text(''), text(''), text(''), text(''), i32(23), i64(9007199254740993n), i64(0n), Buffer.from([0]),
+    i32(2),
+    text('MelvorBase:Smithing'), region(i32(1), text('Experience'), region(f64(512.5))),
+    text('MelvorBase:Bank'), region(i32(1), text('Inventory'), region(i32(0), i32(1), bankTab)),
+  ]);
+}
+
+// Capture the compressed bytes at the same point as the game's save writer.
+export async function flushedSave(version = 31, quantity = 3) {
+  const brotli = createBrotliCompress();
+  const output: Buffer[] = [];
+  brotli.on('data', (chunk: Buffer) => output.push(chunk));
+  try {
+    await new Promise<void>((resolve, reject) => {
+      brotli.once('error', reject);
+      brotli.write(saveData(version, quantity));
+      brotli.flush(constants.BROTLI_OPERATION_FLUSH, resolve);
+    });
+    return Buffer.concat(output);
+  } finally {
+    brotli.destroy();
+  }
+}
