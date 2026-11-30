@@ -19,6 +19,7 @@ These questions work without sharing a save.
 | I want to… | Try asking |
 | --- | --- |
 | Find an item or finish a quest step | “Where can I get Penril Herb? Link me to the guide.” |
+| Find recipes that use a material | “Which recipes use Bug Dust? Show me the ingredient quantities, output and unlock requirements.” |
 | Plan crafting or training | “How many materials do I need for three Copper Swords, and how much XP will I earn?” |
 | Estimate drop odds | “What's the chance of getting at least one Silver Topaz Ring in 100 Golbin Ambusher kills?” |
 | Work toward a GP goal | “If I already have the copper supplies, how much GP per hour can I make, and how long would 10,000 GP take?” |

@@ -22,7 +22,7 @@ export function createGuideServer() {
   });
   server.registerTool('search_wiki', {
     title: 'Search the Melvor Idle 2 Wiki',
-    description: 'Search the published wiki by English name or keyword. Set type to Action or Income route to search that calculator’s published presets. For a Quest step, pass its questId and section ID to get_wiki_entry as a Quest.',
+    description: 'Search the published wiki by English name or keyword. Use Recipe to search by ingredient or output, or Enemy to search by drop. Action and Income route search calculator presets. For a Quest step, pass its questId and section ID to get_wiki_entry as a Quest.',
     annotations: readOnly,
     inputSchema: z.object({
       query: z.string().trim().min(1).max(120),

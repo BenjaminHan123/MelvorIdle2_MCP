@@ -3,7 +3,7 @@ import { findEntries, type SearchEntry } from '../lib/search.ts';
 import { readIncome, readXp } from './presets.ts';
 import { calculatorPaths, calculatorUrl, readOptionalGuideJson, readWebsiteJson, readWebsitePage, websiteUrl } from './website.ts';
 
-export const wikiTypes = ['Item', 'Skill', 'Quest', 'Enemy', 'Dungeon', 'Hunting', 'Guide', 'Calculator', 'Action', 'Income route'] as const;
+export const wikiTypes = ['Item', 'Skill', 'Quest', 'Enemy', 'Dungeon', 'Hunting', 'Guide', 'Calculator', 'Recipe', 'Action', 'Income route'] as const;
 type WikiType = typeof wikiTypes[number];
 type Page = Awaited<ReturnType<typeof readWebsitePage>>;
 
