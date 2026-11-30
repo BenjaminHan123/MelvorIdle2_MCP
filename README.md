@@ -10,7 +10,7 @@ Use an AI assistant that supports remote MCP servers.
 2. Choose **Streamable HTTP** and enter `https://melvoridle2guide.com/mcp`.
 3. Enable the server and try one of the questions below in chat.
 
-The hosted server needs no API key or sign-in. If your client can install from the Official MCP Registry, search for `com.melvoridle2guide/guide`. [Registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/com.melvoridle2guide%2Fguide/versions/1.0.0)
+The hosted server needs no API key or sign-in. If your client can install from the Official MCP Registry, search for `com.melvoridle2guide/guide`. [Registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/com.melvoridle2guide%2Fguide/versions/latest)
 
 ## What can I ask?
 
