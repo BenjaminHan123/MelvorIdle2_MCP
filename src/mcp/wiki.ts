@@ -146,8 +146,9 @@ export function createArticleReader($: Page) {
   return (id: string, name: string, href: string, section: string | undefined, limit: number, offset: number) => {
     const url = websiteUrl(href);
     const entryScope = url.hash ? articleScope(main, url.hash.slice(1)) : main;
+    if (!entryScope.length) throw new Error(`The published guide is missing the entry anchor at ${url.href}.`);
     const sectionScope = section ? articleScope(entryScope, section) : entryScope;
-    if (!sectionScope.length) throw new Error(`The requested section is unavailable at ${url.href}.`);
+    if (!sectionScope.length) return;
     const outline = new Map<string, { id: string; heading: string; url: string }>();
     entryScope.find('h2, h3').add(entryScope.filter('h2, h3')).toArray().forEach(node => {
       const heading = $(node);
@@ -160,15 +161,18 @@ export function createArticleReader($: Page) {
     });
     const selected = new URL(url);
     if (section) selected.hash = section;
+    const blocks = blocksFromPage($, sectionScope, selected);
+    if (section && !blocks.length) return;
     return {
       id, name, url: selected.href, description: url.hash ? undefined : description, siteRelease: release || undefined,
       sections: [...outline.values()].slice(0, 50),
-      blocks: pageOf(blocksFromPage($, sectionScope, selected), limit, offset),
+      blocks: pageOf(blocks, limit, offset),
     };
   };
 }
 
 export async function getWikiEntry(type: WikiType, id: string, section: string | undefined, limit: number, offset: number) {
+  if (section && (type === 'Action' || type === 'Income route')) return;
   if (type === 'Action') {
     const action = (await readXp()).presets.find(preset => preset.id === id);
     return action && { ...action, url: calculatorUrl(calculatorPaths.xp, { action: id }),
@@ -183,7 +187,7 @@ export async function getWikiEntry(type: WikiType, id: string, section: string |
     const article = articleSchema.parse(source);
     const rows = section ? article.blocks.entries.filter(row => row.sectionIds.includes(section)) : article.blocks.entries;
     const url = websiteUrl(article.url);
-    if (section && !rows.length) throw new Error(`The requested section "${section}" is unavailable at ${url.href}.`);
+    if (section && !rows.length) return;
     if (section) url.hash = section;
     return { ...article, url: url.href, blocks: pageOf(rows, limit, offset) };
   }

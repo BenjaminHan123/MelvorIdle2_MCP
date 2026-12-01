@@ -4,6 +4,8 @@ import { readXp } from '../src/mcp/presets.ts';
 import { createArticleReader, getWikiEntry, searchWiki } from '../src/mcp/wiki.ts';
 import { load } from 'cheerio/slim';
 import { readWebsiteJson } from '../src/mcp/website.ts';
+import { createMcpHandler } from '@modelcontextprotocol/server';
+import { createGuideServer } from '../src/mcp/server.ts';
 
 test('wiki and calculators follow changes to the published pages without rebuilding', async t => {
   let release = 1;
@@ -98,9 +100,10 @@ test('API and HTML agree on headed sections and keep quest lists separate', () =
       </li></ol>
     </main>`));
   const article = read('trial', 'Trial', '/quests/trial/', undefined, 50, 0);
+  assert(article);
   for (const id of ['first', 'tables', 'objectives', 'step-trial']) {
     const fromApi = article.blocks.entries.filter(block => block.sectionIds.includes(id)).map(block => block.text);
-    const fromHtml = read('trial', 'Trial', '/quests/trial/', id, 50, 0).blocks.entries.map(block => block.text);
+    const fromHtml = read('trial', 'Trial', '/quests/trial/', id, 50, 0)?.blocks.entries.map(block => block.text);
     assert.deepEqual(fromApi, fromHtml, id);
   }
   assert.deepEqual(article.blocks.entries.filter(block => block.sectionIds.includes('tables')).map(block => block.text),
@@ -109,16 +112,35 @@ test('API and HTML agree on headed sections and keep quest lists separate', () =
     ['Hand in a sword. Bring a spare. Plan', 'Stone', 'Copper Ore']);
 });
 
-test('an unknown section on the JSON API does not request the search index or HTML', async t => {
+test('unknown sections use the same tool error for JSON and HTML', async t => {
   const calls: string[] = [];
+  let fallback = false;
+  const url = 'https://melvoridle2guide.com/quests/section-test/';
   t.mock.method(globalThis, 'fetch', async (input: URL) => {
     calls.push(input.pathname);
-    return Response.json({
-      id: 'trial', name: 'Trial', url: 'https://melvoridle2guide.com/quests/trial/', sections: [], blocks: { entries: [] },
-    });
+    if (!fallback) return Response.json({ id: 'section-test', name: 'Trial', url, sections: [], blocks: { entries: [] } });
+    if (input.pathname === '/search-index.json') return Response.json([{ title: 'Trial', type: 'Quest', href: '/quests/section-test/' }]);
+    if (input.pathname === '/quests/section-test/') return new Response('<main id="content"><p>Quest details</p></main>', { headers: { 'content-type': 'text/html' } });
+    return new Response(null, { status: 404 });
   });
-  await assert.rejects(getWikiEntry('Quest', 'trial', 'missing', 5, 0), /section "missing" is unavailable/);
-  assert.deepEqual(calls, ['/api/guide/v1/entries/quest/trial.json']);
+  const handler = createMcpHandler(createGuideServer);
+  const call = async () => {
+    const response = await handler.fetch(new Request('http://localhost/mcp', {
+      method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', 'mcp-protocol-version': '2025-11-25' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: {
+        name: 'get_wiki_entry', arguments: { type: 'Quest', id: 'section-test', section: 'missing' },
+      } }),
+    }));
+    assert.equal(response.status, 200);
+    const body = await response.text();
+    return JSON.parse(body.match(/^data: (.+)$/m)?.[1] ?? body).result;
+  };
+  const api = await call();
+  assert.deepEqual(api, { isError: true, content: [{ type: 'text', text: 'Entry or section not found. Read the entry without a section to see its outline.' }] });
+  assert.deepEqual(calls, ['/api/guide/v1/entries/quest/section-test.json']);
+  fallback = true;
+  assert.deepEqual(await call(), api);
+  assert.deepEqual(calls.slice(1), ['/api/guide/v1/entries/quest/section-test.json', '/search-index.json', '/quests/section-test/']);
 });
 
 test('published reads retry a transient transport error once and keep HTTP errors single-shot', async t => {
@@ -134,4 +156,12 @@ test('published reads retry a transient transport error once and keep HTTP error
   status = 503;
   await assert.rejects(readWebsiteJson('/api/guide/v1/index.json'), /HTTP 503/);
   assert.equal(reads, 3);
+});
+
+test('invalid guide data and unavailable servers remain distinct from a missing section', async t => {
+  let response = () => Response.json({ malformed: true });
+  t.mock.method(globalThis, 'fetch', async () => response());
+  await assert.rejects(getWikiEntry('Quest', 'trial', 'missing', 5, 0), { name: 'ZodError' });
+  response = () => new Response(null, { status: 503 });
+  await assert.rejects(getWikiEntry('Quest', 'trial', 'missing', 5, 0), /HTTP 503/);
 });

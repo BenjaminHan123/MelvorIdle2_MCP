@@ -37,7 +37,10 @@ export function createGuideServer() {
     inputSchema: z.object({ type: z.enum(wikiTypes), id, section: id.optional(), ...paging }).strict(),
   }, async ({ type, id, section, limit, offset }) => {
     const entry = await getWikiEntry(type, id, section, limit, offset);
-    return entry ? ok({ type, entry }) : problem('Entry not found. Use search_wiki to find its type and ID.');
+    if (entry) return ok({ type, entry });
+    return problem(section
+      ? 'Entry or section not found. Read the entry without a section to see its outline.'
+      : 'Entry not found. Use search_wiki to find its type and ID.');
   });
   registerCalculators(server);
   registerPlayerTool(server);
