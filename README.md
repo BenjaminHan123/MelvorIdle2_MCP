@@ -63,7 +63,7 @@ Add the following to your client's MCP configuration if it uses `mcpServers`. Re
 
 The flags in the example allow the assistant to read skill progress and bank counts. Add `--share-totals` only if you also want to share total level and GP. At least one share flag is required to enable local save reading.
 
-On Windows, the local server looks for offline and Steam saves under `%APPDATA%\Games By Malcs\Melvor Idle 2`. If it finds several, choose one by its last modified time when the assistant asks. If discovery finds nothing, or if you use another operating system, add `--save-file` and the absolute path to your `.sav` as two launch arguments. The decoder supports save format versions 29–31.
+On Windows, the local server looks for offline and Steam saves under `%APPDATA%\Games By Malcs\Melvor Idle 2`. If it finds several, choose one by its last modified time when the assistant asks. If discovery finds nothing, or if you use another operating system, add `--save-file` and the absolute path to your `.sav` as two launch arguments. The decoder supports save formats 29–33, including saves from v0.11.7 and v0.11.8.
 
 ## Where the data comes from
 

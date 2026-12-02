@@ -20,8 +20,21 @@ test('reads game saves and clipboard exports locally, preserving XP and bank qua
   for (const supported of [29, 30]) {
     assert.equal((await decodeNativeSave(compressedSave(supported).toString('base64'), decompress)).version, supported);
   }
-  await assert.rejects(decodeNativeSave(compressedSave(128).toString('base64'), decompress), /Unsupported/);
+  await assert.rejects(decodeNativeSave(compressedSave(34).toString('base64'), decompress), /Unsupported.*34/);
   await assert.rejects(decodeNativeSave(compressedSave(31).subarray(0, 15).toString('base64'), decompress));
+});
+
+test('reads formats 32 and 33 across bank tabs with and without custom icons', async () => {
+  for (const version of [32, 33]) {
+    const binary = compressedSave(version);
+    const save = await decodeNativeSave(Uint8Array.from(binary).buffer, decompress);
+    assert.equal(save.version, version);
+    assert.equal(save.totalLevel, 23);
+    assert.equal(save.gp, '9007199254740993');
+    assert.deepEqual([...save.xp], [['smithing', 512.5]]);
+    assert.deepEqual([...save.bank], [['MelvorBase:CopperBar', 3], ['MelvorBase:IronOre', 6]]);
+    assert.deepEqual(await decodeNativeSave(binary.toString('base64'), decompress), save);
+  }
 });
 
 test('the Agent snapshot accepts selected progress fields and rejects raw or empty exports', () => {

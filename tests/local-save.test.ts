@@ -31,7 +31,10 @@ test('locates active saves in the Steam and offline folders and opens a game-flu
   assert.deepEqual([...(await readLocalSave(newer, false)).bank], [['MelvorBase:CopperBar', 3]]);
 
   const manual = join(root, 'manual.sav');
-  await writeFile(manual, contents);
-  assert.equal((await readLocalSave(manual, true)).totalLevel, 23);
+  await writeFile(manual, await flushedSave(33));
+  const updated = await readLocalSave(manual, true);
+  assert.equal(updated.version, 33);
+  assert.equal(updated.totalLevel, 23);
+  assert.deepEqual([...updated.bank], [['MelvorBase:CopperBar', 3], ['MelvorBase:IronOre', 6]]);
   await assert.rejects(readLocalSave(join(root, 'manual.txt'), true), /Choose a \.sav/);
 });
