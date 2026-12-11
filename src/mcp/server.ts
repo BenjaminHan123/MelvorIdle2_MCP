@@ -5,6 +5,7 @@ import { getWikiEntry, searchWiki, wikiTypes } from './wiki.ts';
 import { site } from './website.ts';
 import { registerCalculators } from './calculator-tools.ts';
 import { registerPlayerTool } from './player-tool.ts';
+import { registerSkillTraining } from './skill-training-tool.ts';
 import { id, ok, problem, readOnly } from './tool-result.ts';
 
 const paging = {
@@ -17,6 +18,7 @@ export function createGuideServer() {
     name: registry.name, title: registry.title, version: registry.version, websiteUrl: site.href,
   }, {
     instructions: 'Use search_wiki to resolve English game names or aliases before calling tools with IDs. '
+      + 'Use plan_skill_training for goals that can span several actions or unlock levels. '
       + 'Use the published page links and section text as evidence. Calculator probabilities are fractions unless a field says percent. '
       + 'Melvor Idle 2 Guide is an independent fan guide.',
   });
@@ -43,6 +45,7 @@ export function createGuideServer() {
       : 'Entry not found. Use search_wiki to find its type and ID.');
   });
   registerCalculators(server);
+  registerSkillTraining(server);
   registerPlayerTool(server);
   return server;
 }

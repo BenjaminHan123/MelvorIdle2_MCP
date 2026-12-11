@@ -5,7 +5,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 const registry = JSON.parse(await readFile(new URL('../server.json', import.meta.url), 'utf8'));
 const endpoint = new URL(process.argv[2] ?? 'http://127.0.0.1:8787/mcp');
 const requestTimeoutMs = 65_000;
-const toolNames = ['calculate_drop', 'calculate_gp', 'calculate_xp', 'check_idle_combat', 'get_wiki_entry', 'read_player_save', 'search_wiki'];
+const toolNames = ['calculate_drop', 'calculate_gp', 'calculate_xp', 'check_idle_combat', 'get_wiki_entry', 'plan_skill_training', 'read_player_save', 'search_wiki'];
 
 for (const mode of ['auto', 'legacy']) {
   const client = new Client({ name: 'melvor-guide-smoke', version: '1.0.0' }, { versionNegotiation: { mode } });
@@ -80,6 +80,29 @@ for (const mode of ['auto', 'legacy']) {
     } });
     assert.equal(locked.isError, true);
 
+    const skillPlan = await call('plan_skill_training', {
+      skill: 'smithing', targetLevel: 7, otherLevels: { mining: 8 },
+      snapshot: { format: 'melvor2-guide-player-v1', source: 'guide-character',
+        skills: { smithing: { xp: 388 } }, bank: { 'copper-ore': 20 } },
+    });
+    assert.equal(skillPlan.currentLevel, 5);
+    assert.deepEqual(skillPlan.stages.map(stage => stage.actionId), ['copper-bar', 'copper-sword']);
+    assert.equal(skillPlan.trainingSeconds, 171);
+    assert.equal(skillPlan.materials.find(row => row.item.id === 'copper-bar').carried, 22);
+    assert.equal(skillPlan.shortages[0].quantity, 22);
+    assert.equal(Math.round(skillPlan.supplySeconds), 84);
+    assert.equal(new URL(skillPlan.calculatorUrl).searchParams.get('skill'), 'smithing');
+
+    const measured = await call('plan_skill_training', {
+      skill: 'magic', targetLevel: 2, current: { level: 1 }, bank: { 'mind-rune': 4 },
+      sample: { minutes: 5, xp: 83, supplies: [{ item: 'mind-rune', count: 10 }] },
+      supplyRates: { 'mind-rune': 12 },
+    });
+    assert.equal(measured.shortages[0].quantity, 6);
+    assert.equal(measured.trainingSeconds, 300);
+    assert.equal(measured.supplySeconds, 1800);
+    assert.equal(measured.totalSeconds, 2100);
+
     const drop = await call('calculate_drop', {
       kills: 2, killsPerHour: 60, costPerKillGp: 1,
       drop: { mode: 'manual', chance: 0.25, quantityOnSuccess: 2, sellGp: 10 },
@@ -91,6 +114,16 @@ for (const mode of ['auto', 'legacy']) {
       kills: 100, drop: { mode: 'preset', enemyId: 'golbin-ambusher', itemId: 'silver-topaz-ring' },
     });
     assert(presetDrop.atLeastOne > 0);
+    const slimeDrop = await call('calculate_drop', {
+      kills: 100, drop: { mode: 'preset', enemyId: 'green-slime', itemId: 'amulet-of-melee' },
+    });
+    assert.equal(slimeDrop.chance, 0.25 * 10 / 110);
+    const core = (await call('get_wiki_entry', {
+      type: 'Recipe', id: 'recipe-firemaking-blessedironcore',
+    })).entry;
+    assert(core.blocks.entries.some(block => block.kind === 'table row'
+      && block.text.includes('Firemaking 82 and Smithing 82') && block.text.includes('360 × Prayer Points')
+      && block.text.includes('40 × Molten Glass') && block.text.includes('193 XP · 12 s')));
     const gp = await call('calculate_gp', { activeSeconds: 60, units: 4, unitGp: 10, costsGp: 10, goalGp: 60 });
     assert.equal(gp.hourly, 1800);
     assert.equal(gp.goalSeconds, 120);
