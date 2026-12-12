@@ -38,6 +38,26 @@ test('MCP skill estimates keep unmeasured supply time separate and respect expli
   assert((await describeSkillTraining(skillTrainingInput.parse({ ...input, sample: undefined }))).isError);
 });
 
+test('MCP training accepts Chinese skill names with identical numerical results', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    thresholds: [0, 83], items: [{ id: 'copper-ore', name: 'Copper Ore', href: '/items/copper-ore/' }],
+    mining: [], fishing: [], woodcutting: [],
+    smithing: [{ id: 'copper-bar', name: 'Smelt Copper Bar', level: 1, xp: 3, seconds: 2.5,
+      inputs: [{ item: 'copper-ore', count: 1 }], product: { item: 'copper-bar', count: 1 } }],
+    rates: [],
+  }));
+  const args = { current: { level: 1 }, targetLevel: 2, bank: { 'copper-ore': 28 } };
+  const en = (await describeSkillTraining(skillTrainingInput.parse({ ...args, skill: 'smithing' }))).structuredContent!;
+  const zh = (await describeSkillTraining(skillTrainingInput.parse({ ...args, skill: '锻造' }))).structuredContent!;
+  for (const key of ['skill', 'mode', 'finalXp', 'trainingSeconds', 'supplySeconds', 'totalSeconds']) {
+    assert.equal(zh[key], en[key], key);
+  }
+  assert.deepEqual(zh.shortages, []);
+  assert.match(JSON.stringify(zh.stages), /熔炼铜锭/);
+  assert.match(String(zh.calculatorUrl), /\/zh\/tools\/xp-calculator\//);
+  assert.match(String(zh.notes), /额外熔炼/);
+});
+
 test('Astrology plans use snapshot XP to check secondary skill gates', async t => {
   t.mock.method(globalThis, 'fetch', async () => Response.json({
     thresholds: [0, 83], items: [], artisanRoutes: {}, astrology: [{ id: 'deedree', name: 'Deedree', level: 1,

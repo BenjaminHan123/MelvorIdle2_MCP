@@ -12,6 +12,14 @@ Use an AI assistant that supports remote MCP servers.
 
 The hosted server needs no API key or sign-in. If your client can install from the Official MCP Registry, search for `com.melvoridle2guide/guide`. [Registry entry](https://registry.modelcontextprotocol.io/v0.1/servers/com.melvoridle2guide%2Fguide/versions/latest)
 
+## 简体中文
+
+在 AI 助手中添加 `https://melvoridle2guide.com/mcp`，传输方式选择 **Streamable HTTP**。连接后可以直接问「铜锭怎么获得？」或「锻造 5 级、采矿 8 级，库存有 20 个铜矿石，练到锻造 7 级要多少时间和材料？」。[中文接入指南](https://melvoridle2guide.com/zh/mcp-guide/)
+
+`search_wiki` 支持中文查询。直接调用工具时，可传入 `language: "zh-Hans"`。攻略优先返回已发布的中文原文，英文来源会标注为 `en`。`plan_skill_training` 接受 `锻造` 等中文技能名，物品和配方 ID 沿用搜索返回的值。
+
+要使用自己的进度，在「我的角色」选择需要分享的技能和库存，确认 JSON 后再交给助手。桌面助手也可通过本地 stdio 读取授权的存档。[我的角色](https://melvoridle2guide.com/zh/character/#character-sharing) · [本地 stdio 配置](#read-saves-directly-from-a-desktop-assistant)
+
 ## What can I ask?
 
 These questions work without sharing a save.

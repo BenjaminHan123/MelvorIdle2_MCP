@@ -1,7 +1,10 @@
 import { z } from 'zod';
+import { actionName, itemName, skillName } from '../lib/chinese-names.ts';
+import { chineseSearchEntries, searchTypesZh } from '../lib/chinese-search.ts';
 import { findEntries, type SearchEntry } from '../lib/search.ts';
+import { guideHref, responseLanguage, type GuideLanguage } from './language.ts';
 import { readIncome, readXp } from './presets.ts';
-import { calculatorPaths, calculatorUrl, readOptionalGuideJson, readWebsiteJson, readWebsitePage, websiteUrl } from './website.ts';
+import { calculatorPaths, calculatorUrl, readOptionalGuideJson, readOptionalWebsitePage, readWebsiteJson, readWebsitePage, websiteUrl } from './website.ts';
 
 export const wikiTypes = ['Item', 'Skill', 'Quest', 'Enemy', 'Dungeon', 'Hunting', 'Guide', 'Calculator', 'Recipe', 'Action', 'Income route'] as const;
 type WikiType = typeof wikiTypes[number];
@@ -73,15 +76,24 @@ async function searchEntries(type?: string): Promise<(SearchEntry & { id: string
       context: route.basis, keywords: route.unit,
     }));
   }
-  const entries = await readWikiIndex();
-  return type ? entries.filter(entry => entry.type === type) : entries;
+  return readWikiIndex();
 }
 
-export async function searchWiki(query: string, type: string | undefined, limit: number, offset: number) {
-  const page = pageOf(findEntries(await searchEntries(type), query), limit, offset);
+export async function searchWiki(query: string, type: string | undefined, limit: number, offset: number, requestedLanguage?: GuideLanguage) {
+  const queryLanguage = responseLanguage(undefined, query);
+  const language = requestedLanguage ?? queryLanguage;
+  const entries = await searchEntries(type);
+  const localized = language === 'zh-Hans' || queryLanguage === 'zh-Hans'
+    ? chineseSearchEntries(entries, language === 'zh-Hans') : entries;
+  const page = pageOf(findEntries(type ? localized.filter(entry => entry.type === type) : localized, query), limit, offset);
   return {
-    query, ...page, entries: page.entries.map(({ id, type, title, href, context, questId }) =>
-      ({ id, type, title, url: websiteUrl(href).href, context, questId })),
+    query, ...page, entries: page.entries.map(({ id, type, title, href, context, questId }) => {
+      const source = websiteUrl(href);
+      const route = guideHref(language, source.pathname + source.search + source.hash);
+      return { id, type, title, url: websiteUrl(route).href, context, questId,
+        ...(language === 'zh-Hans' && { typeLabel: searchTypesZh[type] ?? type,
+          language: route.startsWith('/zh/') ? 'zh-Hans' : 'en' }) };
+    }),
   };
 }
 
@@ -171,12 +183,15 @@ export function createArticleReader($: Page) {
   };
 }
 
-export async function getWikiEntry(type: WikiType, id: string, section: string | undefined, limit: number, offset: number) {
+export async function getWikiEntry(type: WikiType, id: string, section: string | undefined, limit: number, offset: number, language: GuideLanguage = 'en') {
   if (section && (type === 'Action' || type === 'Income route')) return;
   if (type === 'Action') {
     const action = (await readXp()).presets.find(preset => preset.id === id);
-    return action && { ...action, url: calculatorUrl(calculatorPaths.xp, { action: id }),
-      materials: action.materials.map(row => ({ ...row, href: websiteUrl(row.href).href })) };
+    return action && { ...action, name: actionName(language, action.name),
+      productName: itemName(language, action.product.item, action.productName),
+      ...(language === 'zh-Hans' && { skillName: skillName(language, action.skill, action.skill) }),
+      url: calculatorUrl(guideHref(language, calculatorPaths.xp), { action: id }),
+      materials: action.materials.map(row => ({ ...row, name: itemName(language, row.item, row.name), href: websiteUrl(row.href).href })) };
   }
   if (type === 'Income route') {
     const route = (await readIncome()).find(preset => preset.id === id);
@@ -185,15 +200,33 @@ export async function getWikiEntry(type: WikiType, id: string, section: string |
   const source = await readOptionalGuideJson(guideEntryPath(type, id));
   if (source !== null) {
     const article = articleSchema.parse(source);
-    const rows = section ? article.blocks.entries.filter(row => row.sectionIds.includes(section)) : article.blocks.entries;
     const url = websiteUrl(article.url);
+    const localized = language === 'zh-Hans' ? await localizedArticle(type, id, article.name, url, section, limit, offset) : undefined;
+    if (localized) return localized;
+    const rows = section ? article.blocks.entries.filter(row => row.sectionIds.includes(section)) : article.blocks.entries;
     if (section && !rows.length) return;
     if (section) url.hash = section;
-    return { ...article, url: url.href, blocks: pageOf(rows, limit, offset) };
+    return { ...article, url: url.href, blocks: pageOf(rows, limit, offset),
+      ...(language === 'zh-Hans' && { language: 'en' as const }) };
   }
   const entry = await findFallbackEntry(type, id);
   if (entry) {
+    const localized = language === 'zh-Hans' ? await localizedArticle(type, id, entry.title, websiteUrl(entry.href), section, limit, offset) : undefined;
+    if (localized) return localized;
     const readArticle = createArticleReader(await readWebsitePage(entry.href));
-    return readArticle(id, entry.title, entry.href, section, limit, offset);
+    const article = readArticle(id, entry.title, entry.href, section, limit, offset);
+    return article && { ...article, ...(language === 'zh-Hans' && { language: 'en' as const }) };
   }
+}
+
+async function localizedArticle(type: WikiType, id: string, name: string, url: URL, section: string | undefined, limit: number, offset: number) {
+  const href = url.pathname + url.search + url.hash;
+  const localizedHref = guideHref('zh-Hans', href);
+  if (href === localizedHref) return;
+  const page = await readOptionalWebsitePage(localizedHref);
+  if (!page || page('html').attr('lang') !== 'zh-Hans') return;
+  if (url.hash && !page(`main [id="${url.hash.slice(1)}"]`).length) return;
+  const [display] = chineseSearchEntries([{ title: name, type, href }]);
+  const article = createArticleReader(page)(id, display.title, localizedHref, section, limit, offset);
+  return article && { ...article, language: 'zh-Hans' as const };
 }

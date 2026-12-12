@@ -74,3 +74,8 @@ export async function readOptionalGuideJson(path: string) {
 export async function readWebsitePage(path: string | URL) {
   return load((await readWebsite(path, 'text/html'))!);
 }
+
+export async function readOptionalWebsitePage(path: string | URL) {
+  const html = await readWebsite(path, 'text/html', true);
+  return html === null ? null : load(html);
+}

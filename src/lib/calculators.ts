@@ -77,13 +77,15 @@ export function formatDropChance(chancePerKill: number, attempts: number, atLeas
   return dropPercent.format(atLeastOne);
 }
 
-export function duration(seconds: number) {
-  if (seconds < 60) return `${Number(seconds.toFixed(2))}s`;
+export function duration(seconds: number, language = 'en') {
+  const chinese = language === 'zh-Hans';
+  if (seconds < 60) return `${Number(seconds.toFixed(2))}${chinese ? ' 秒' : 's'}`;
   const total = Math.round(seconds);
   const remaining = total % 60;
   const minutes = Math.floor(total / 60) % 60;
   const hours = Math.floor(total / 3600);
-  return [hours && `${hours.toLocaleString('en-US')}h`, minutes && `${minutes}m`, remaining && `${remaining}s`]
+  return [hours && `${hours.toLocaleString(chinese ? 'zh-CN' : 'en-US')}${chinese ? ' 小时' : 'h'}`,
+    minutes && `${minutes}${chinese ? ' 分钟' : 'm'}`, remaining && `${remaining}${chinese ? ' 秒' : 's'}`]
     .filter(Boolean).join(' ');
 }
 

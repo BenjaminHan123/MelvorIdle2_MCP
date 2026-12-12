@@ -89,6 +89,57 @@ test('prefers the public guide JSON and filters its article blocks by section', 
   assert.deepEqual(called, ['/api/guide/v1/entries/item/test-ore.json', '/api/guide/v1/calculators/xp.json']);
 });
 
+test('Chinese search resolves stable IDs and reads Chinese sections with English fallback', async t => {
+  const index = [
+    { title: 'Copper Bar', type: 'Item', href: '/items/copper-bar/', context: 'materials' },
+    { title: 'Smithing', type: 'Skill', href: '/skills/smithing/', context: 'Artisan' },
+    { title: 'Forge Copper Sword', type: 'Recipe', href: '/skills/smithing/#recipe-artisan-coppersword', keywords: 'Copper Bar' },
+  ];
+  let translatedPageAvailable = true;
+  t.mock.method(globalThis, 'fetch', async (url: URL) => {
+    if (url.pathname === '/search-index.json') return Response.json(index);
+    if (url.pathname === '/zh/skills/smithing/' && translatedPageAvailable) {
+      return new Response(`<html lang="zh-Hans"><main id="content"><h2 id="copper-swords">怎么锻造铜剑</h2>
+        <p>每次锻造消耗 2 个铜锭。</p></main></html>`, { headers: { 'Content-Type': 'text/html' } });
+    }
+    if (url.pathname.endsWith('/skill/smithing.json')) {
+      const url = 'https://melvoridle2guide.com/skills/smithing/';
+      return Response.json({ id: 'smithing', name: 'Smithing', url, sections: [], blocks: { entries: [
+        { kind: 'p', text: 'Two bars per sword.', url, sectionIds: ['copper-swords'] },
+        { kind: 'p', text: 'English-only recipe.', url, sectionIds: ['recipe-artisan-coppersword'] },
+      ] } });
+    }
+    return new Response(null, { status: 404 });
+  });
+
+  const copper = (await searchWiki('铜锭', 'Item', 1, 0)).entries[0];
+  assert.equal(copper.id, 'copper-bar');
+  assert.equal(copper.title, '铜锭（Copper Bar）');
+  assert.equal(copper.language, 'en');
+  assert.equal(copper.type, 'Item');
+  assert.equal(copper.typeLabel, '物品');
+  assert.equal((await searchWiki('铜锭', 'Item', 1, 0, 'en')).entries[0].title, 'Copper Bar');
+  const recipe = (await searchWiki('铜锭', 'Recipe', 1, 0)).entries[0];
+  assert.equal(recipe.id, 'recipe-artisan-coppersword');
+  assert.match(recipe.url, /\/skills\/smithing\/#recipe-artisan-coppersword$/);
+  const found = (await searchWiki('锻造', 'Skill', 1, 0)).entries[0];
+  assert.equal(found.url, 'https://melvoridle2guide.com/zh/skills/smithing/');
+
+  const local = await getWikiEntry('Skill', found.id, 'copper-swords', 10, 0, 'zh-Hans');
+  assert(local && 'blocks' in local);
+  assert.equal(local.language, 'zh-Hans');
+  assert.match(local.url, /\/zh\/skills\/smithing\/#copper-swords$/);
+  assert(local.blocks.entries.some(block => block.text.includes('2 个铜锭')));
+  const fallback = await getWikiEntry('Skill', found.id, 'recipe-artisan-coppersword', 10, 0, 'zh-Hans');
+  assert(fallback && 'blocks' in fallback);
+  assert.equal(fallback.language, 'en');
+  assert.deepEqual(fallback.blocks.entries.map(row => row.text), ['English-only recipe.']);
+  translatedPageAvailable = false;
+  const missingTranslation = await getWikiEntry('Skill', found.id, 'copper-swords', 10, 0, 'zh-Hans');
+  assert(missingTranslation && 'blocks' in missingTranslation);
+  assert.equal(missingTranslation.language, 'en');
+});
+
 test('API and HTML agree on headed sections and keep quest lists separate', () => {
   const read = createArticleReader(load(`
     <main id="content">

@@ -136,10 +136,32 @@ for (const mode of ['auto', 'legacy']) {
     assert.equal(idle.food.remaining, -10);
     const idleDefault = await call('check_idle_combat', { maxHp: 400, incomingDamage: 101 });
     assert(Number.isFinite(idleDefault.thresholdPercent));
+
+    const chineseItem = (await call('search_wiki', { type: 'Item', query: '铜锭', limit: 1 })).entries[0];
+    assert.equal(chineseItem.id, 'copper-bar');
+    assert.equal(chineseItem.title, '铜锭（Copper Bar）');
+    const chineseGuide = (await call('get_wiki_entry', {
+      type: 'Skill', id: 'smithing', section: 'copper-swords', language: 'zh-Hans',
+    })).entry;
+    assert.equal(chineseGuide.language, 'zh-Hans');
+    assert.match(chineseGuide.url, /\/zh\/skills\/smithing\/#copper-swords$/);
+    assert(chineseGuide.blocks.entries.some(block => block.text.includes('铜剑')));
+    const englishFallback = (await call('get_wiki_entry', { type: 'Item', id: chineseItem.id, language: 'zh-Hans' })).entry;
+    assert.equal(englishFallback.language, 'en');
+    assert.equal(englishFallback.url, new URL('/items/copper-bar/', registry.websiteUrl).href);
+    const chinesePlan = await call('plan_skill_training', {
+      skill: '锻造', current: { level: 5 }, targetLevel: 7, otherLevels: { mining: 8 }, bank: { 'copper-ore': 20 },
+    });
+    for (const field of ['skill', 'trainingSeconds', 'supplySeconds', 'finalXp']) {
+      assert.equal(chinesePlan[field], skillPlan[field]);
+    }
+    assert.match(chinesePlan.stages[1].action, /锻造铜剑/);
+    assert.equal(chinesePlan.shortages[0].quantity, 22);
+    assert.match(chinesePlan.calculatorUrl, /\/zh\/tools\/xp-calculator\//);
   } finally {
     await client.close();
   }
-  console.log(`MCP ${mode}: ${toolNames.length} tools verified`);
+  console.log(`MCP ${mode}: ${toolNames.length} tools verified in English, with Chinese search, guides and skill planning checked.`);
 }
 
 const unexpectedOrigin = await fetch(endpoint, { headers: { Origin: 'https://other.example' } });
