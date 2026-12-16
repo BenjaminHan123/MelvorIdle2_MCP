@@ -20,12 +20,12 @@ test('reads game saves and clipboard exports locally, preserving XP and bank qua
   for (const supported of [29, 30]) {
     assert.equal((await decodeNativeSave(compressedSave(supported).toString('base64'), decompress)).version, supported);
   }
-  await assert.rejects(decodeNativeSave(compressedSave(34).toString('base64'), decompress), /Unsupported.*34/);
+  await assert.rejects(decodeNativeSave(compressedSave(35).toString('base64'), decompress), /Unsupported.*35/);
   await assert.rejects(decodeNativeSave(compressedSave(31).subarray(0, 15).toString('base64'), decompress));
 });
 
-test('reads formats 32 and 33 across bank tabs with and without custom icons', async () => {
-  for (const version of [32, 33]) {
+test('reads formats 32 through 34 across bank tabs with and without custom icons', async () => {
+  for (const version of [32, 33, 34]) {
     const binary = compressedSave(version);
     const save = await decodeNativeSave(Uint8Array.from(binary).buffer, decompress);
     assert.equal(save.version, version);

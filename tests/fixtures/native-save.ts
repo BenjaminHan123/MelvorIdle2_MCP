@@ -25,11 +25,16 @@ export function saveData(version = 31, quantity = 3) {
     i32(4), Buffer.from([0, 0]), text('MelvorBase:IronOre'),
     text('Reserve'), i32(0), Buffer.from([1]), text('MelvorBase:CopperBar'),
   ] : bankTab;
+  const petRecords = version === 34 ? [
+    text('Pets'), region(i32(1), text('MelvorBase:Aaron'), region(
+      Buffer.from([1, 0, 1]), f64(512.5), Buffer.from([1]), f64(120), i64(600n),
+    )),
+  ] : [];
   return Buffer.concat([
     i32(version), Buffer.alloc(16), text('Unshared name'), text('Test'), i64(0n),
     text(''), text(''), text(''), text(''), i32(23), i64(9007199254740993n), i64(0n), Buffer.from([0]),
     i32(2),
-    text('MelvorBase:Smithing'), region(i32(1), text('Experience'), region(f64(512.5))),
+    text('MelvorBase:Smithing'), region(i32(petRecords.length ? 2 : 1), text('Experience'), region(f64(512.5)), ...petRecords),
     text('MelvorBase:Bank'), region(i32(1), text('Inventory'), region(i32(0), i32(version >= 32 ? 3 : 1), ...bankTabs)),
   ]);
 }

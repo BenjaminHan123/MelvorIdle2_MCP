@@ -72,7 +72,7 @@ function readBank(inventory: SaveReader, version: number) {
       inventory.bytesAt(2);
       inventory.string();
     }
-    // Formats 32 and 33 write a presence flag and an optional item ID for the tab icon.
+    // Format 32 introduced the tab icon flag and optional item ID.
     if (version >= 32 && inventory.byte()) inventory.string();
   }
   return bank;
@@ -81,7 +81,7 @@ function readBank(inventory: SaveReader, version: number) {
 function readContents(bytes: Uint8Array) {
   const reader = new SaveReader(bytes);
   const version = reader.int();
-  if (version < 29 || version > 33) throw new Error(`Unsupported Melvor Idle 2 save format (${version}).`);
+  if (version < 29 || version > 34) throw new Error(`Unsupported Melvor Idle 2 save format (${version}).`);
   reader.bytesAt(16); // Save UUID
   reader.string(); // Character name
   reader.string(); // Game mode
