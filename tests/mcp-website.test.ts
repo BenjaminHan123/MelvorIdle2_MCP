@@ -89,6 +89,108 @@ test('prefers the public guide JSON and filters its article blocks by section', 
   assert.deepEqual(called, ['/api/guide/v1/entries/item/test-ore.json', '/api/guide/v1/calculators/xp.json']);
 });
 
+test('merged items keep their own summary and legacy sections in guide JSON and HTML fallback', async t => {
+  const href = '/items/series/wizard-armour/#adept-wizard-robe';
+  const url = 'https://melvoridle2guide.com' + href;
+  const html = `<meta name="description" content="All wizard robes"><main id="content">
+    <article id="adept-wizard-robe" data-series-item="adept-wizard-robe">
+      <h3>Adept Wizard Robe</h3><p class="series-item-summary">Make the adept robe.</p>
+      <div id="adept-wizard-robe--how-to-make" data-item-section="making"><h4>Recipe</h4><p>Runecrafting 19</p></div>
+      <div id="adept-wizard-robe--sources-and-drops" data-item-section="sources"><h4>Sources</h4><p>Craft</p>
+        <div id="adept-wizard-robe--combat-drops" data-source-group="drops"><p class="series-group-label">Drops</p><p>Chest</p></div>
+      </div>
+      <div id="adept-wizard-robe--uses" data-item-section="uses"><h4>Uses</h4><p>Equip</p></div>
+      <ul id="adept-wizard-robe--related" class="series-item-links"><li>Wool</li></ul>
+    </article>
+    <article id="air-wizard-robe" data-series-item="air-wizard-robe">
+      <h3>Air Wizard Robe</h3><div id="air-wizard-robe--how-to-make"><h4>Recipe</h4><p>Other robe</p></div>
+    </article></main>`;
+  const read = createArticleReader(load(html));
+  const article = read('adept-wizard-robe', 'Adept Wizard Robe', href, undefined, 100, 0)!;
+  assert.equal(article.description, 'Make the adept robe.');
+  assert.equal(article.url, url);
+  assert(!article.blocks.entries.some(block => block.text.includes('Other robe')));
+  const guide = read('wizard-armour', 'Wizard Armour', '/items/series/wizard-armour/', undefined, 100, 0)!;
+  assert.equal(guide.description, 'All wizard robes');
+  assert(!guide.blocks.entries.some(block => block.sectionIds.includes('how-to-make')));
+  let mode = 'json';
+  const legacyHtml = html.replace(/ id="adept-wizard-robe--[a-z-]+"/g, '');
+  const legacy = { ...article, description: undefined, sections: article.sections.slice(0, 1),
+    blocks: { entries: article.blocks.entries.map(row => ({ ...row, url, sectionIds: [article.id] })) } };
+  t.mock.method(globalThis, 'fetch', async (input: URL) => {
+    if (input.pathname === '/search-index.json') return Response.json([{ type: 'Item', title: article.name, href }]);
+    if (input.pathname === '/items/series/wizard-armour/') {
+      assert.notEqual(mode, 'json');
+      return new Response(mode === 'legacy' ? legacyHtml : html, { headers: { 'Content-Type': 'text/html' } });
+    }
+    if (mode === 'legacy') return Response.json(legacy);
+    return mode === 'json' ? Response.json(article) : new Response(null, { status: 404 });
+  });
+  for (mode of ['json', 'html', 'legacy']) {
+    for (const [key, texts] of Object.entries({
+      'how-to-make': ['Recipe', 'Runecrafting 19'],
+      'sources-and-drops': ['Sources', 'Craft', 'Drops', 'Chest'],
+      'combat-drops': ['Drops', 'Chest'],
+      uses: ['Uses', 'Equip'],
+      related: ['Wool'],
+    })) {
+      const entry = await getWikiEntry('Item', article.id, key, 10, 0);
+      assert(entry && 'blocks' in entry);
+      assert.equal(entry.url, mode === 'legacy' ? url : url + '--' + key);
+      assert.equal(entry.description, article.description);
+      assert.deepEqual(entry.blocks.entries.map(row => row.text), texts);
+    }
+    assert.equal(await getWikiEntry('Item', article.id, 'unknown', 10, 0), undefined);
+  }
+});
+
+test('catalog cards preserve section URLs, verification and pagination across JSON and HTML', async t => {
+  const id = 'test-log-c';
+  const href = '/items/equipment/#' + id;
+  const url = 'https://melvoridle2guide.com' + href;
+  const title = 'Test Log (collectible)';
+  const html = `<main id="content"><article id="test-log-c" data-catalog-item="test-log-c">
+    <h3>Test Log</h3><p class="catalog-item-summary">A log for mining.</p>
+    <div id="test-log-c--stats" data-item-section="stats"><h4>Stats</h4><p>Mining</p></div>
+    <div id="test-log-c--uses" data-item-section="uses"><h4>Uses</h4><ul><li>First</li><li>Last</li></ul></div>
+    <p class="meta">Pending check: Base odds unknown.</p>
+    <p class="meta">Game item ID <code>MelvorBase:TestLog</code> · Build 123 · Checked 2026-12-19 · Status: pending</p>
+    </article><article id="other"><p>Another item</p></article></main>`;
+  const article = createArticleReader(load(html))(id, title, href, undefined, 100, 0)!;
+  const expected = { status: 'pending', pendingReason: 'Base odds unknown.', gameId: 'MelvorBase:TestLog', build: '123', checked: '2026-12-19' };
+  assert.deepEqual(article.verification, expected);
+  let mode = 'current';
+  let htmlReads = 0;
+  t.mock.method(globalThis, 'fetch', async (input: URL) => {
+    if (input.pathname === '/search-index.json') return Response.json([{ title, type: 'Item', href }]);
+    if (input.pathname === '/items/equipment/') {
+      htmlReads++;
+      return new Response(html, { headers: { 'Content-Type': 'text/html' } });
+    }
+    if (mode === 'html') return new Response(null, { status: 404 });
+    if (mode === 'current') return Response.json({ ...article, verification: undefined });
+    return Response.json({ ...article, blocks: { entries: article.blocks.entries.filter(b => b.kind !== 'p') } });
+  });
+  const match = await searchWiki(id, 'Item', 1, 0);
+  assert.equal(match.entries[0].url, url);
+  assert.equal(match.total, 1);
+  for (mode of ['current', 'structured', 'html']) {
+    for (const offset of [0, 2]) {
+      const result = await getWikiEntry('Item', id, 'uses', 2, offset, 'zh-Hans');
+      assert(result && 'blocks' in result);
+      assert.equal(result.language, 'en');
+      assert.equal(result.url, url + '--uses');
+      assert.equal(result.description, 'A log for mining.');
+      assert.deepEqual(result.verification, expected);
+      assert.equal(result.blocks.total, 3);
+      assert.equal(result.blocks.nextOffset, offset ? null : 2);
+      assert.deepEqual(result.blocks.entries.map(b => b.text), offset ? ['Last'] : ['Uses', 'First']);
+    }
+    assert.equal(await getWikiEntry('Item', id, 'unknown', 2, 0), undefined);
+    if (mode !== 'html') assert.equal(htmlReads, 0);
+  }
+});
+
 test('Chinese search resolves stable IDs and reads Chinese sections with English fallback', async t => {
   const index = [
     { title: 'Copper Bar', type: 'Item', href: '/items/copper-bar/', context: 'materials' },

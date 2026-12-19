@@ -40,6 +40,25 @@ for (const mode of ['auto', 'legacy']) {
     const category = (await call('get_wiki_entry', { type: 'Item', id: 'iron-2h-sword' })).entry;
     assert(category.blocks.entries.some(block => block.text.includes('Iron 2H Sword')));
 
+    const robe = (await call('get_wiki_entry', { type: 'Item', id: 'adept-wizard-robe', section: 'how-to-make' })).entry;
+    assert.match(robe.url, /\/items\/series\/wizard-armour\/#adept-wizard-robe--how-to-make$/);
+    assert(robe.blocks.entries.every(b => b.sectionIds.includes('adept-wizard-robe')));
+    const boots = (await call('get_wiki_entry', { type: 'Item', id: 'rune-boots-u', section: 'sources-and-drops' })).entry;
+    assert.match(boots.url, /\/items\/equipment\/#rune-boots-u--sources-and-drops$/);
+    assert.equal(boots.verification.status, 'verified');
+    assert(boots.blocks.entries.some(b => b.text.includes('35,000 GP')));
+    const log = (await call('get_wiki_entry', { type: 'Item', id: 'meteorite-sightings-log', section: 'stats', language: 'zh-Hans' })).entry;
+    assert.equal(log.language, 'en');
+    assert.match(log.url, /#meteorite-sightings-log--stats$/);
+    if (log.verification.status === 'pending') assert(log.verification.pendingReason);
+    const mark = (await call('get_wiki_entry', { type: 'Item', id: 'agility-mark', section: 'uses', limit: 20 })).entry;
+    assert.equal(mark.blocks.nextOffset, 20);
+    assert(mark.blocks.entries.some(b => b.text.includes('175 × Agility Mark → 1,000 × Balancing Cheat Sheet')));
+    const tail = (await call('get_wiki_entry', { type: 'Item', id: 'agility-mark', section: 'uses', limit: 20, offset: mark.blocks.total - 1 })).entry;
+    assert.equal(tail.blocks.entries.length, 1);
+    assert.equal(tail.blocks.nextOffset, null);
+    assert.deepEqual(tail.verification, mark.verification);
+
     const enemy = (await call('get_wiki_entry', { type: 'Enemy', id: 'golbin-ambusher', section: 'drops', limit: 1 })).entry;
     assert.equal(enemy.blocks.entries.length, 1);
     assert.equal(enemy.blocks.nextOffset, 1);

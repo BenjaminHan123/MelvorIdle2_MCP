@@ -22,8 +22,25 @@ const blockSchema = z.object({
   kind: z.string(), text: z.string(), url: z.string(), cells: z.array(z.string()).optional(),
   sectionIds: z.array(z.string()),
 });
+const verificationSchema = z.object({
+  gameId: z.string(), build: z.string(), checked: z.string(),
+  status: z.enum(['verified', 'pending']), pendingReason: z.string().optional(),
+});
+
+// Older v1 exports put the evidence at the end of the item, outside its sections.
+function catalogVerification(lines: string[]): z.infer<typeof verificationSchema> | undefined {
+  const evidence = lines.findLast(line => line.startsWith('Game item ID '));
+  const match = evidence?.match(/^Game item ID (\S+) · Build (\d+) · Checked (\d{4}-\d{2}-\d{2}) · Status: (verified|pending)$/);
+  if (!match) return;
+  const [, gameId, build, checked, status] = match;
+  const pendingReason = lines.find(line => line.startsWith('Pending check: '))?.slice('Pending check: '.length);
+  return { gameId, build, checked, status: status === 'pending' ? 'pending' : 'verified',
+    ...(status === 'pending' && pendingReason && { pendingReason }) };
+}
+
 const articleSchema = z.object({
   id: z.string(), name: z.string(), url: z.string(), description: z.string().optional(), siteRelease: z.string().optional(),
+  verification: verificationSchema.optional(),
   sections: z.array(z.object({ id: z.string(), heading: z.string(), url: z.string() })),
   blocks: z.object({ entries: z.array(blockSchema) }),
 });
@@ -85,7 +102,11 @@ export async function searchWiki(query: string, type: string | undefined, limit:
   const entries = await searchEntries(type);
   const localized = language === 'zh-Hans' || queryLanguage === 'zh-Hans'
     ? chineseSearchEntries(entries, language === 'zh-Hans') : entries;
-  const page = pageOf(findEntries(type ? localized.filter(entry => entry.type === type) : localized, query), limit, offset);
+  const candidates = type ? localized.filter(entry => entry.type === type) : localized;
+  const matches = findEntries(candidates, query);
+  // A stable slug can differ from the displayed name (for example a collectible).
+  const exactItem = candidates.find(entry => entry.type === 'Item' && entry.id === query);
+  const page = pageOf(exactItem ? [exactItem, ...matches.filter(entry => entry !== exactItem)] : matches, limit, offset);
   return {
     query, ...page, entries: page.entries.map(({ id, type, title, href, context, questId }) => {
       const source = websiteUrl(href);
@@ -97,9 +118,8 @@ export async function searchWiki(query: string, type: string | undefined, limit:
   };
 }
 
-function blocksFromPage($: Page, scope: ReturnType<Page>, pageUrl: URL) {
+function blocksFromPage($: Page, scope: ReturnType<Page>, pageUrl: URL, sectionsByNode = new WeakMap<object, string[]>()) {
   const selectors = 'p, li, tr, dt, h2, h3, h4';
-  const sectionsByNode = new WeakMap<object, string[]>();
   scope.find(anchoredHeadings).add(scope.filter(anchoredHeadings)).each((_, heading) => {
     const id = $(heading).attr('id')!;
     if (!slug.test(id)) return;
@@ -149,6 +169,11 @@ function articleScope(root: ReturnType<Page>, anchor: string) {
   return headingScope(root.find(selector).add(root.filter(selector)).first());
 }
 
+function sectionHash(sections: { id: string; url: string }[], id: string) {
+  const target = sections.find(section => section.id === id);
+  return target ? websiteUrl(target.url).hash : id;
+}
+
 export function createArticleReader($: Page) {
   const release = clean($('[data-tracked-game-release]').text());
   const description = $('meta[name="description"]').attr('content');
@@ -159,25 +184,68 @@ export function createArticleReader($: Page) {
     const url = websiteUrl(href);
     const entryScope = url.hash ? articleScope(main, url.hash.slice(1)) : main;
     if (!entryScope.length) throw new Error(`The published guide is missing the entry anchor at ${url.href}.`);
-    const sectionScope = section ? articleScope(entryScope, section) : entryScope;
-    if (!sectionScope.length) return;
     const outline = new Map<string, { id: string; heading: string; url: string }>();
-    entryScope.find('h2, h3').add(entryScope.filter('h2, h3')).toArray().forEach(node => {
-      const heading = $(node);
-      const anchor = heading.closest('[id]').attr('id');
-      if (anchor && anchor !== 'content' && slug.test(anchor) && !outline.has(anchor)) {
-        const link = new URL(url);
-        link.hash = anchor;
-        outline.set(anchor, { id: anchor, heading: clean(heading.text()), url: link.href });
+    const addSection = (key: string, anchor: string, heading: string) => {
+      const link = new URL(url);
+      link.hash = anchor;
+      outline.set(key, { id: key, heading: clean(heading), url: link.href });
+    };
+    // A shared page needs unique anchors, but Item clients use the original section IDs.
+    const seriesCard = entryScope.is('[data-series-item]');
+    const catalogCard = entryScope.is('[data-catalog-item]');
+    const itemCard = seriesCard || catalogCard;
+    const itemSections = new Map<string, ReturnType<Page>>();
+    const sectionsByNode = new WeakMap<object, string[]>();
+    if (itemCard) {
+      addSection(id, id, name);
+      const sectionSelectors = catalogCard
+        ? {
+          'sources-and-drops': '[data-item-section="sources"]',
+          stats: '[data-item-section="stats"]',
+          uses: '[data-item-section="uses"]',
+        }
+        : {
+          'how-to-make': '[data-item-section="making"]',
+          'sources-and-drops': '[data-item-section="sources"]',
+          'combat-drops': '[data-source-group="drops"]',
+          uses: '[data-item-section="uses"]',
+          related: '.series-item-links',
+        };
+      for (const [key, selector] of Object.entries(sectionSelectors)) {
+        const part = entryScope.find(selector).first();
+        if (!part.length) continue;
+        const heading = key === 'related' ? 'Related training and items' : part.children('h3, h4, .series-group-label').first().text();
+        addSection(key, part.attr('id') ?? id, heading);
+        itemSections.set(key, part);
+        sectionsByNode.set(part[0], [key]);
       }
-    });
+    } else {
+      entryScope.find('h2, h3').add(entryScope.filter('h2, h3')).each((_, node) => {
+        const heading = $(node);
+        const anchor = heading.closest('[id]').attr('id');
+        if (anchor && anchor !== 'content' && slug.test(anchor) && !outline.has(anchor)) {
+          addSection(anchor, anchor, heading.text());
+        }
+      });
+    }
+    const sections = [...outline.values()].slice(0, 50);
     const selected = new URL(url);
-    if (section) selected.hash = section;
-    const blocks = blocksFromPage($, sectionScope, selected);
+    if (section) selected.hash = sectionHash(sections, section);
+    const sectionScope = section ? itemSections.get(section) ?? articleScope(entryScope, section) : entryScope;
+    if (!sectionScope.length) return;
+    const blocks = blocksFromPage($, sectionScope, selected, sectionsByNode);
     if (section && !blocks.length) return;
+    const verification = catalogCard
+      ? catalogVerification(entryScope.find('p.meta').toArray().map(node => clean($(node).text())))
+      : undefined;
     return {
-      id, name, url: selected.href, description: url.hash ? undefined : description, siteRelease: release || undefined,
-      sections: [...outline.values()].slice(0, 50),
+      id, name, url: selected.href,
+      ...(verification && { verification }),
+      description: seriesCard ? clean(entryScope.children('.series-item-summary').text())
+        : catalogCard ? clean(entryScope.children('.catalog-item-summary').text())
+          : url.hash ? undefined : description,
+      siteRelease: release || undefined,
+      sections,
       blocks: pageOf(blocks, limit, offset),
     };
   };
@@ -203,10 +271,24 @@ export async function getWikiEntry(type: WikiType, id: string, section: string |
     const url = websiteUrl(article.url);
     const localized = language === 'zh-Hans' ? await localizedArticle(type, id, article.name, url, section, limit, offset) : undefined;
     if (localized) return localized;
+    const itemAnchor = type === 'Item' && url.hash === '#' + id;
+    const verification = itemAnchor
+      ? article.verification ?? catalogVerification(article.blocks.entries.map(row => row.text))
+      : undefined;
+    // Older card exports lack an outline. Guide-only repair rows have no item card.
+    if (itemAnchor && !article.description && (url.pathname.startsWith('/items/series/')
+      || article.blocks.entries.some(row => row.text.startsWith('Game item ID ')))
+      && article.sections.length === 1 && article.sections[0].id === id) {
+      const page = await readOptionalWebsitePage(url).catch(() => null);
+      if (page && slug.test(id) && page(`main [data-series-item="${id}"], main [data-catalog-item="${id}"]`).length) {
+        const card = createArticleReader(page)(id, article.name, url.href, section, limit, offset);
+        if (card) return { ...card, ...(language === 'zh-Hans' && { language: 'en' as const }) };
+      }
+    }
     const rows = section ? article.blocks.entries.filter(row => row.sectionIds.includes(section)) : article.blocks.entries;
     if (section && !rows.length) return;
-    if (section) url.hash = section;
-    return { ...article, url: url.href, blocks: pageOf(rows, limit, offset),
+    if (section) url.hash = sectionHash(article.sections, section);
+    return { ...article, ...(verification && { verification }), url: url.href, blocks: pageOf(rows, limit, offset),
       ...(language === 'zh-Hans' && { language: 'en' as const }) };
   }
   const entry = await findFallbackEntry(type, id);
