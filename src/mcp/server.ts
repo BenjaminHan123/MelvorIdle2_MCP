@@ -6,6 +6,7 @@ import { site } from './website.ts';
 import { registerCalculators } from './calculator-tools.ts';
 import { registerPlayerTool } from './player-tool.ts';
 import { registerSkillTraining } from './skill-training-tool.ts';
+import { registerNextSteps } from './next-steps-tool.ts';
 import { id, ok, problem, readOnly } from './tool-result.ts';
 import { copyFor, languageInput } from './language.ts';
 
@@ -22,6 +23,7 @@ export function createGuideServer() {
       + '用户用中文提问时，工具支持 language: zh-Hans。沿用搜索返回的英文 type 和 ID，保留游戏内英文名。'
       + 'If an article returns language en, cite the English source and summarize it in the user’s language. '
       + 'For items use the returned URL including its fragment. Mention verification.pendingReason when relevant. Never assume unknown odds are guaranteed. '
+      + 'For open-ended next steps use recommend_next_steps with shared progress, or read_local_player_save with recommend: {} when locally authorized. No target level is needed. Present alternatives, not a sequence. '
       + 'Use plan_skill_training for goals that can span several actions or unlock levels. '
       + 'Use the published page links and section text as evidence. Calculator probabilities are fractions unless a field says percent. '
       + 'Melvor Idle 2 Guide is an independent fan guide.',
@@ -52,6 +54,7 @@ export function createGuideServer() {
   });
   registerCalculators(server);
   registerSkillTraining(server);
+  registerNextSteps(server);
   registerPlayerTool(server);
   return server;
 }

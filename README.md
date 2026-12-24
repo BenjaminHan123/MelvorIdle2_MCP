@@ -22,6 +22,7 @@ These questions work without sharing a save.
 
 | I want to… | Try asking |
 | --- | --- |
+| Decide what to do next | “I have Smithing 5, Mining 8 and 20 Copper Ore. What should I do next? Include the first step and how long it takes.” |
 | Find an item or finish a quest step | “Where can I get Penril Herb? Link me to the guide.” |
 | Check an upgrade | “What items and how much GP do I need for Rune Boots (u)?” |
 | Compare equipment | “Compare the Wizard Armour sets. Which pieces can I equip at Magic 20 and Defence 10?” |
@@ -55,7 +56,20 @@ When `verification.status` is `pending`, check `verification.pendingReason` befo
 
 1. Open [My character](https://melvoridle2guide.com/character/#share-character) on the guide site. Choose your save folder, select a `.sav` file, paste the game's exported save string, or choose **Use saved guide character** if you already entered your progress on the site.
 2. Select **Skills** and **Bank counts**. Review the preview, then copy or download the JSON and share it in your assistant's chat.
-3. Ask “Using my shared progress, plan Cooking to level 30. Show me which fish to cook, what I’m missing and how long cooking and fishing will take.”
+3. Ask “Based on my levels and bank, what should I do next? Give me three options and explain your first choice.”
+
+`recommend_next_steps` compares routes to the next level without requiring a target. With Smithing at the start of level 5, Mining 8 and 20 Copper Ore, one option is to mine 22 more ore and smelt 42 bars to reach Smithing 6. At base rates this takes about 3 minutes 9 seconds, including mining.
+
+Each option starts with the same inventory. Pick one and update your progress before asking again. The ranking favors early tutorial milestones and routes that use your stock. Check quest requirements and equipment separately. Skills that need a timed XP sample are listed under `skipped.needsSample`.
+
+For direct calls, pass your shared JSON as `snapshot` or enter the levels and counts yourself. The default is up to three options. Set `limit` from 1 to 5.
+
+```json
+{
+  "levels": { "smithing": 5, "mining": 8 },
+  "bank": { "copper-ore": 20 }
+}
+```
 
 Your browser reads the save on your device. The export includes only the fields you select and omits your character name, save ID, and original save. Share only the reviewed JSON with your assistant. The hosted server cannot open files on your computer.
 
@@ -89,7 +103,7 @@ Add the following to your client's MCP configuration if it uses `mcpServers`. Re
 }
 ```
 
-The flags in the example allow the assistant to read skill progress and bank counts. Add `--share-totals` only if you also want to share total level and GP. At least one share flag is required to enable local save reading. With the save selected, the assistant can pass `skillPlan` to `read_local_player_save` to calculate a route on your device.
+The flags in the example allow the assistant to read skill progress and bank counts. Add `--share-totals` only if you also want to share total level and GP. At least one share flag is required to enable local save reading. With the save selected, the assistant can call `read_local_player_save` with `{"recommend":{}}` to compare next steps on your device, or use `skillPlan` for a specific goal.
 
 On Windows, the local server looks for offline and Steam saves under `%APPDATA%\Games By Malcs\Melvor Idle 2`. If it finds several, choose one by its last modified time when the assistant asks. If discovery finds nothing, or if you use another operating system, add `--save-file` and the absolute path to your `.sav` as two launch arguments. The decoder supports save formats 29–34, including saves from v0.11.7 through v0.11.9.
 

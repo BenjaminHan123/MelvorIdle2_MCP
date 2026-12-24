@@ -5,7 +5,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 const registry = JSON.parse(await readFile(new URL('../server.json', import.meta.url), 'utf8'));
 const endpoint = new URL(process.argv[2] ?? 'http://127.0.0.1:8787/mcp');
 const requestTimeoutMs = 65_000;
-const toolNames = ['calculate_drop', 'calculate_gp', 'calculate_xp', 'check_idle_combat', 'get_wiki_entry', 'plan_skill_training', 'read_player_save', 'search_wiki'];
+const toolNames = ['calculate_drop', 'calculate_gp', 'calculate_xp', 'check_idle_combat', 'get_wiki_entry', 'plan_skill_training', 'read_player_save', 'recommend_next_steps', 'search_wiki'];
 
 for (const mode of ['auto', 'legacy']) {
   const client = new Client({ name: 'melvor-guide-smoke', version: '1.0.0' }, { versionNegotiation: { mode } });
@@ -142,7 +142,7 @@ for (const mode of ['auto', 'legacy']) {
     })).entry;
     assert(core.blocks.entries.some(block => block.kind === 'table row'
       && block.text.includes('Firemaking 82 and Smithing 82') && block.text.includes('360 × Prayer Points')
-      && block.text.includes('40 × Molten Glass') && block.text.includes('193 XP · 12 s')));
+      && block.text.includes('40 × Molten Glass') && /193 XP · 12\s?s\b/.test(block.text)));
     const gp = await call('calculate_gp', { activeSeconds: 60, units: 4, unitGp: 10, costsGp: 10, goalGp: 60 });
     assert.equal(gp.hourly, 1800);
     assert.equal(gp.goalSeconds, 120);
@@ -177,6 +177,26 @@ for (const mode of ['auto', 'legacy']) {
     assert.match(chinesePlan.stages[1].action, /锻造铜剑/);
     assert.equal(chinesePlan.shortages[0].quantity, 22);
     assert.match(chinesePlan.calculatorUrl, /\/zh\/tools\/xp-calculator\//);
+
+    const levels = { smithing: 5, mining: 8, firemaking: 1, woodcutting: 3 };
+    const next = await call('recommend_next_steps', {
+      language: 'zh-Hans', levels, bank: { 'copper-ore': 20 }, limit: 1,
+    });
+    assert.equal(next.recommendations.length, 1);
+    const [top] = next.recommendations;
+    assert.equal(top.skill, 'smithing');
+    assert.equal(top.targetLevel, 6);
+    assert.equal(top.firstStep.quantity, 22);
+    assert.match(top.firstStep.action, /铜矿石/);
+    assert.match(top.levelMilestones[0], /铜剑/);
+    const stocked = await call('recommend_next_steps', {
+      snapshot: { format: 'melvor2-guide-player-v1', source: 'guide-character',
+        skills: Object.fromEntries(Object.entries(levels).map(([id, level]) => [id, { level }])),
+        bank: { 'normal-log': 50, 'private-item': 90 } },
+    });
+    assert.equal(stocked.recommendations[0].skill, 'firemaking');
+    assert.deepEqual(stocked.recommendations[0].shortages, []);
+    assert(!JSON.stringify(stocked).includes('private-item'));
   } finally {
     await client.close();
   }

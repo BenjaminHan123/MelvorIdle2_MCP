@@ -50,30 +50,35 @@ type Stage = {
   successes?: number; maxHpPerFailure?: number; growthCycles?: number; sampleXpPerHour?: number;
 };
 
-export async function describeSkillTraining(input: z.infer<typeof skillTrainingInput>, snapshot: PlayerSnapshot | undefined = input.snapshot) {
+export function trainingContext(data: PlannerData) {
+  return { data, items: new Map(data.items.map(item => [item.id, item])) };
+}
+
+export async function computeSkillTraining(input: z.infer<typeof skillTrainingInput>, snapshot: PlayerSnapshot | undefined = input.snapshot,
+  context?: ReturnType<typeof trainingContext>) {
   const { current, targetLevel, sample, supplyRates } = input;
   const skill = skillByName.get(input.skill) ?? skills.parse(input.skill);
   const language = responseLanguage(input.language, input.skill);
   const t = copyFor(language);
   const skillLabel = skillName(language, skill, skill);
   const progress = current ?? snapshot?.skills?.[skill];
-  if (!progress) return problem(t(`Provide the current ${skill} level or total XP, or a snapshot that includes this skill.`,
-    `请提供${skillLabel}的当前等级、累计经验或包含该技能的角色快照。`));
-  const data = await readWebsiteJson(skillPlanDataPath) as PlannerData;
+  if (!progress) return t(`Provide the current ${skill} level or total XP, or a snapshot that includes this skill.`,
+    `请提供${skillLabel}的当前等级、累计经验或包含该技能的角色快照。`);
+  const { data, items } = context ?? trainingContext(await readWebsiteJson(skillPlanDataPath) as PlannerData);
   const { thresholds } = data;
   const originalXp = ('xp' in progress ? progress.xp : undefined)
     ?? thresholds[('level' in progress ? progress.level ?? 0 : 0) - 1];
   if (originalXp === undefined || targetLevel > thresholds.length) {
-    return problem(t(`Use a current and target level in the published range, 1–${thresholds.length}.`,
-      `当前等级和目标等级须在 1–${thresholds.length} 级之间。`));
+    return t(`Use a current and target level in the published range, 1–${thresholds.length}.`,
+      `当前等级和目标等级须在 1–${thresholds.length} 级之间。`);
   }
   const getLevel = (xp: number) => thresholds.findLastIndex(value => value <= xp) + 1;
   const currentLevel = getLevel(originalXp);
   const measured = measuredSkills.some(id => id === skill);
   const remainingXp = Math.max(0, thresholds[targetLevel - 1] - originalXp);
   if (measured && remainingXp && !sample) {
-    return problem(t(`To plan ${skill}, supply a timed sample with minutes, XP gained, and any net supplies spent. Use the same setup you intend to train with.`,
-      `规划${skillLabel}需要实测样本。请用打算练级的配置记录时长（分钟）、获得的经验和净消耗补给。`));
+    return t(`To plan ${skill}, supply a timed sample with minutes, XP gained, and any net supplies spent. Use the same setup you intend to train with.`,
+      `规划${skillLabel}需要实测样本。请用打算练级的配置记录时长（分钟）、获得的经验和净消耗补给。`);
   }
 
   const levels = Object.fromEntries(Object.entries(snapshot?.skills ?? {}).map(([id, value]) => [id,
@@ -85,7 +90,6 @@ export async function describeSkillTraining(input: z.infer<typeof skillTrainingI
   const stages: Stage[] = [];
   const shortages: Shortage[] = [];
   const notes: string[] = [];
-  const items = new Map(data.items.map(item => [item.id, item]));
   const itemInfo = (id: string) => {
     const item = items.get(id);
     const name = itemName(language, id, item?.name ?? id);
@@ -167,8 +171,8 @@ export async function describeSkillTraining(input: z.infer<typeof skillTrainingI
     if (!actions.some(row => row.level <= currentLevel)) {
       const gates = data.astrology.filter(row => row.level <= currentLevel).flatMap(row => row.requirements)
         .map(row => `${skillName(language, row.skill, row.skill)} ${row.level}`).join(t(' or ', ' 或 '));
-      return problem(t(`No constellation can be studied with the supplied levels. Provide the secondary levels${gates ? ` (${gates})` : ''} or confirm the requirements with astrologyRequirementsMet.`,
-        `按提供的等级暂无可研究星座。请填写辅助技能等级${gates ? `（${gates}）` : ''}，或用 astrologyRequirementsMet 确认已满足条件。`));
+      return t(`No constellation can be studied with the supplied levels. Provide the secondary levels${gates ? ` (${gates})` : ''} or confirm the requirements with astrologyRequirementsMet.`,
+        `按提供的等级暂无可研究星座。请填写辅助技能等级${gates ? `（${gates}）` : ''}，或用 astrologyRequirementsMet 确认已满足条件。`);
     }
     const plan = planGathering({ ...settings, actions });
     xpGained = plan.xpGained;
@@ -186,8 +190,8 @@ export async function describeSkillTraining(input: z.infer<typeof skillTrainingI
   }
 
   if (materials.some(row => !Number.isSafeInteger(row.used))) {
-    return problem(t('Use a smaller goal or a larger sample to keep supply counts within the supported range.',
-      '请缩小目标或增大实测样本，使补给数量落在支持范围内。'));
+    return t('Use a smaller goal or a larger sample to keep supply counts within the supported range.',
+      '请缩小目标或增大实测样本，使补给数量落在支持范围内。');
   }
   const trainingSeconds = stages.reduce((sum, row) => sum + row.seconds, 0);
   const missing = shortages.map(row => {
@@ -216,7 +220,7 @@ export async function describeSkillTraining(input: z.infer<typeof skillTrainingI
     return action === name ? gatheringName(language, name) : action;
   }
 
-  return ok({ skill, ...(language === 'zh-Hans' && { skillName: skillLabel }),
+  return { skill, ...(language === 'zh-Hans' && { skillName: skillLabel }),
     mode: measured ? 'measured' : 'automatic', currentLevel, currentXp: originalXp, targetLevel, remainingXp,
     xpGained, finalXp: originalXp + xpGained, trainingSeconds, smeltingSeconds, knownSupplySeconds, supplySeconds,
     totalSeconds: supplySeconds === null ? null : trainingSeconds + supplySeconds, conditionalOnAccess,
@@ -224,7 +228,12 @@ export async function describeSkillTraining(input: z.infer<typeof skillTrainingI
       ...(row.extraSmelting && { extraSmelting: { ...row.extraSmelting, action: localAction(row.extraSmelting.action) } }),
       outputs: row.outputs?.map(output => ({ ...itemInfo(output.item), count: output.count })) })),
     materials: materials.map(({ item, ...row }) => ({ item: itemInfo(item), ...row })), shortages: missing, notes,
-    calculatorUrl: calculatorUrl(guideHref(language, calculatorPaths.xp + '#xp-mode'), { mode: 'skill', skill }) });
+    calculatorUrl: calculatorUrl(guideHref(language, calculatorPaths.xp + '#xp-mode'), { mode: 'skill', skill }) };
+}
+
+export async function describeSkillTraining(input: z.infer<typeof skillTrainingInput>, snapshot = input.snapshot) {
+  const result = await computeSkillTraining(input, snapshot);
+  return typeof result === 'string' ? problem(result) : ok(result);
 }
 
 export function registerSkillTraining(server: McpServer) {
