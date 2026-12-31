@@ -4,6 +4,10 @@
 
 Ask your AI assistant how to find an item, train a skill, plan a crafting goal, compare money-making methods, or check whether you can idle a fight in Melvor Idle 2. You can share skill levels and bank counts to plan from your current progress.
 
+- **Zero-install & cross-platform** — Connect via remote Streamable HTTP (`https://melvoridle2guide.com/mcp`) from Windows, macOS, Linux, web, or mobile AI clients. No local runtime, API key, or sign-in required.
+- **Zero game file modifications** — Strictly read-only. Never injects DLLs, patches game files, or alters your save. Even optional local save reading only inspects `.sav` files you explicitly authorize.
+- **Live-synced across updates** — Fetches live data from `melvoridle2guide.com` on each call (`cache: 'no-store'`) rather than relying on stale bundled snapshots, surfacing Steam build verification status and source links.
+
 ## Get started
 
 Use an AI assistant that supports remote MCP servers.
@@ -120,3 +124,9 @@ npm run mcp:dev
 ```
 
 The local HTTP endpoint is `http://127.0.0.1:8787/mcp`. In a second terminal, run `npm run mcp:smoke` to exercise the tools with both supported protocol versions. To check the hosted deployment, run `npm run mcp:smoke -- https://melvoridle2guide.com/mcp`.
+
+## License
+
+The source code in this repository is licensed under the [MIT License](./LICENSE).
+
+This license covers **only the code in this repository**. Website prose, structured guide data, and branding on `melvoridle2guide.com` remain separate. *Melvor Idle 2* and its game assets belong to Games by Malcs / Jagex. This is an independent fan project with no affiliation with Games by Malcs or Jagex.

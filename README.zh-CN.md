@@ -4,6 +4,10 @@
 
 把 Melvor Idle 2 攻略站接入 AI 助手后，你可以直接问物品从哪里掉落、装备升级要花多少金币、怎样安排技能训练，或当前配置能否安全挂机。你也可以选择分享技能等级和库存，让助手按已有进度计算还缺多少材料。
 
+- **免安装、跨平台即用** — 通过远程 Streamable HTTP（`https://melvoridle2guide.com/mcp`）直接接入，支持 Windows、macOS、Linux、网页端和移动端 AI 客户端，无需本地环境、登录或 API 密钥。
+- **零修改游戏文件** — 纯只读服务，不注入 DLL、不替换或修改任何游戏文件，也不改动存档。即使启用可选的本地读档，也仅读取你主动授权的 `.sav` 文件。
+- **实时同步，跨平台免维护** — 每次调用直连 `melvoridle2guide.com` 实时拉取最新数据（`cache: 'no-store'`），不依赖陈旧的离线快照；随站点同步 Steam 构建更新，并在返回中附带原文链接与核验状态。
+
 ## 快速接入
 
 使用支持远程 MCP 服务的 AI 助手，按以下步骤连接。
@@ -124,3 +128,9 @@ npm run mcp:dev
 ```
 
 本地 HTTP 服务地址为 `http://127.0.0.1:8787/mcp`。在另一个终端运行 `npm run mcp:smoke`，用两种协议模式验证工具。运行 `npm run mcp:smoke -- https://melvoridle2guide.com/mcp` 可验证线上服务。
+
+## 开源协议与范围说明
+
+本仓库源代码采用 [MIT 协议](./LICENSE) 开源。
+
+该协议**仅适用于本仓库中的源代码**，不涵盖 `melvoridle2guide.com` 网站正文、结构化攻略数据与站点标识。*Melvor Idle 2* 游戏及其相关资源版权归 Games by Malcs / Jagex 所有。本项目为独立玩家维护的第三方工具，与 Games by Malcs 或 Jagex 无关联。
