@@ -15,6 +15,15 @@ const paging = {
   offset: z.number().int().min(0).max(10_000).default(0),
 };
 
+const searchInput = z.object({
+  query: z.string().trim().min(1).max(120),
+  type: z.enum([...wikiTypes, 'Quest step']).optional(),
+  language: languageInput,
+  ...paging,
+}).strict();
+
+const entryInput = z.object({ type: z.enum(wikiTypes), id, section: id.optional(), language: languageInput, ...paging }).strict();
+
 export function createGuideServer() {
   const server = new McpServer({
     name: registry.name, title: registry.title, version: registry.version, websiteUrl: site.href,
@@ -32,18 +41,13 @@ export function createGuideServer() {
     title: 'Search the Melvor Idle 2 Wiki',
     description: 'Search by English or Simplified Chinese name, keyword or exact item ID. 支持中文物品、技能、任务和已收录译名。 Use Item for an individual item and Guide for series comparisons. Use Recipe for ingredients or outputs, Enemy for drops, Action or Income route for calculator presets. For a Quest step pass questId and the section ID to get_wiki_entry as a Quest.',
     annotations: readOnly,
-    inputSchema: z.object({
-      query: z.string().trim().min(1).max(120),
-      type: z.enum([...wikiTypes, 'Quest step']).optional(),
-      language: languageInput,
-      ...paging,
-    }).strict(),
+    inputSchema: searchInput,
   }, async ({ query, type, limit, offset, language }) => ok(await searchWiki(query, type, limit, offset, language)));
   server.registerTool('get_wiki_entry', {
     title: 'Read a Melvor Idle 2 Wiki entry',
     description: 'Read one published entry using its type and ID from search_wiki. Select a section from the outline, e.g. sources-and-drops, stats or uses. Pass blocks.nextOffset as offset for more rows in the same section. Catalog items include verification status and pending reasons when available. zh-Hans prefers Chinese and labels English fallback. Action and Income route return calculator presets.',
     annotations: readOnly,
-    inputSchema: z.object({ type: z.enum(wikiTypes), id, section: id.optional(), language: languageInput, ...paging }).strict(),
+    inputSchema: entryInput,
   }, async ({ type, id, section, limit, offset, language }) => {
     const entry = await getWikiEntry(type, id, section, limit, offset, language);
     if (entry) return ok({ type, entry });

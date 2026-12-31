@@ -17,6 +17,8 @@ export const snapshotQuery = {
   }).strict().optional(),
 };
 
+const playerInput = z.object({ snapshot: playerSnapshot, ...snapshotQuery }).strict();
+
 function bankQuantity(snapshot: PlayerSnapshot, id: string) {
   if (snapshot.bank && Object.hasOwn(snapshot.bank, id)) return snapshot.bank[id];
   return snapshot.bank && snapshot.source === 'game-save' && snapshot.unmappedBankItems === 0 ? 0 : null;
@@ -71,6 +73,6 @@ export function registerPlayerTool(server: McpServer) {
     title: 'Read authorized player progress',
     description: 'Read only the player snapshot JSON that the player explicitly shared from My character. Use itemIds to inspect selected bank counts, or compare a published recipe against the shared skill XP and bank. Never ask for a raw save string or a file path.',
     annotations: readOnly,
-    inputSchema: z.object({ snapshot: playerSnapshot, ...snapshotQuery }).strict(),
+    inputSchema: playerInput,
   }, async ({ snapshot, ...query }) => describePlayerSnapshot(snapshot, query));
 }

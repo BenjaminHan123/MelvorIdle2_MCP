@@ -13,38 +13,68 @@ const positive = z.number().min(0.001).max(1e9);
 const level = count.min(1);
 const material = z.object({ name: z.string().trim().min(1).max(100), perAction: count.min(1), stock: count.default(0) }).strict();
 
+const xpInput = z.object({
+  language: languageInput,
+  action: z.discriminatedUnion('mode', [
+    z.object({
+      mode: z.literal('preset'), id, stock: z.record(id, count).default({})
+        .describe('Bank quantities keyed by material item ID, as returned by get_wiki_entry for the action.'),
+    }).strict(),
+    z.object({
+      mode: z.literal('manual'), xpPerAction: positive, secondsPerAction: positive,
+      productsPerAction: count.min(1).default(1), materials: z.array(material).max(20).default([]),
+    }).strict(),
+  ]),
+  goal: z.discriminatedUnion('mode', [
+    z.object({
+      mode: z.literal('level'), targetLevel: level,
+      current: z.union([
+        z.object({ level }).strict(),
+        z.object({ xp: amount }).strict(),
+      ]).describe('Total current skill XP, or the current level at its starting threshold.'),
+    }).strict(),
+    z.object({ mode: z.literal('remaining'), xp: amount }).strict(),
+    z.object({
+      mode: z.literal('craft'), targetItems: count, existingItems: count.default(0),
+      currentLevel: level.optional(),
+    }).strict(),
+  ]),
+}).strict();
+
+const dropInput = z.object({
+  language: languageInput,
+  kills: count, killsPerHour: amount.optional(), costPerKillGp: amount.default(0),
+  drop: z.discriminatedUnion('mode', [
+    z.object({ mode: z.literal('preset'), enemyId: id, itemId: id }).strict(),
+    z.object({
+      mode: z.literal('manual'), chance: z.number().min(0).max(1), quantityOnSuccess: amount,
+      sellGp: amount.default(0), directGpPerKill: amount.default(0), otherLootGpPerKill: amount.default(0),
+    }).strict(),
+  ]),
+}).strict();
+
+const incomeInput = z.object({
+  language: languageInput,
+  routeId: id.optional(), activeSeconds: positive.optional(), gatheringSeconds: amount.optional(),
+  units: amount.optional(), unitGp: amount.optional(), directGp: amount.optional(), otherGp: amount.optional(),
+  costsGp: amount.optional(), stockValue: amount.optional(), goalGp: amount.default(0),
+}).strict();
+
+const idleInput = z.object({
+  language: languageInput,
+  maxHp: count.min(1), thresholdPercent: z.number().min(0).max(100).optional().describe('Defaults to the value displayed on the website.'),
+  incomingDamage: count,
+  food: z.object({
+    available: count, usedPerMinute: z.number().min(0).max(1e6), minutes: z.number().min(1).max(1e6),
+  }).strict().optional(),
+}).strict();
+
 export function registerCalculators(server: McpServer) {
   server.registerTool('calculate_xp', {
     title: 'XP and materials calculator',
     description: 'Plan actions, time, XP and missing materials for a target level, remaining XP, or a batch of items. Use an Action ID from search_wiki or supply your measured action values. Stock defaults to zero. Results use base rates unless you supply measured values.',
     annotations: readOnly,
-    inputSchema: z.object({
-      language: languageInput,
-      action: z.discriminatedUnion('mode', [
-        z.object({
-          mode: z.literal('preset'), id, stock: z.record(id, count).default({})
-            .describe('Bank quantities keyed by material item ID, as returned by get_wiki_entry for the action.'),
-        }).strict(),
-        z.object({
-          mode: z.literal('manual'), xpPerAction: positive, secondsPerAction: positive,
-          productsPerAction: count.min(1).default(1), materials: z.array(material).max(20).default([]),
-        }).strict(),
-      ]),
-      goal: z.discriminatedUnion('mode', [
-        z.object({
-          mode: z.literal('level'), targetLevel: level,
-          current: z.union([
-            z.object({ level }).strict(),
-            z.object({ xp: amount }).strict(),
-          ]).describe('Total current skill XP, or the current level at its starting threshold.'),
-        }).strict(),
-        z.object({ mode: z.literal('remaining'), xp: amount }).strict(),
-        z.object({
-          mode: z.literal('craft'), targetItems: count, existingItems: count.default(0),
-          currentLevel: level.optional(),
-        }).strict(),
-      ]),
-    }).strict(),
+    inputSchema: xpInput,
   }, async ({ action, goal, language = 'en' }) => {
     const t = copyFor(language);
     const published = action.mode === 'preset' || goal.mode === 'level' ? await readXp() : undefined;
@@ -98,17 +128,7 @@ export function registerCalculators(server: McpServer) {
     title: 'Drop chance and loot calculator',
     description: 'Calculate the chance of at least one drop, expected items and GP from independent kills. Use an enemy and item ID for site presets or provide manual values. Chance inputs and numeric probability results are fractions from 0 to 1.',
     annotations: readOnly,
-    inputSchema: z.object({
-      language: languageInput,
-      kills: count, killsPerHour: amount.optional(), costPerKillGp: amount.default(0),
-      drop: z.discriminatedUnion('mode', [
-        z.object({ mode: z.literal('preset'), enemyId: id, itemId: id }).strict(),
-        z.object({
-          mode: z.literal('manual'), chance: z.number().min(0).max(1), quantityOnSuccess: amount,
-          sellGp: amount.default(0), directGpPerKill: amount.default(0), otherLootGpPerKill: amount.default(0),
-        }).strict(),
-      ]),
-    }).strict(),
+    inputSchema: dropInput,
   }, async ({ kills, killsPerHour, costPerKillGp, drop, language = 'en' }) => {
     const t = copyFor(language);
     const preset = drop.mode === 'preset'
@@ -138,12 +158,7 @@ export function registerCalculators(server: McpServer) {
     title: 'GP income calculator',
     description: 'Calculate net GP, GP per hour and time to a GP goal from a website Income route ID or a measured run. Input fields override preset values. Active time is required for a manual run.',
     annotations: readOnly,
-    inputSchema: z.object({
-      language: languageInput,
-      routeId: id.optional(), activeSeconds: positive.optional(), gatheringSeconds: amount.optional(),
-      units: amount.optional(), unitGp: amount.optional(), directGp: amount.optional(), otherGp: amount.optional(),
-      costsGp: amount.optional(), stockValue: amount.optional(), goalGp: amount.default(0),
-    }).strict(),
+    inputSchema: incomeInput,
   }, async ({ routeId, goalGp, language = 'en', ...overrides }) => {
     const t = copyFor(language);
     const route = routeId ? (await readIncome()).find(preset => preset.id === routeId) : undefined;
@@ -170,14 +185,7 @@ export function registerCalculators(server: McpServer) {
     title: 'Can I Idle? Auto Eat calculator',
     description: 'Check whether a specified hit leaves the player alive before Auto Eat. Supply the largest HP loss after protection, including concurrent effects before the next check. Optionally estimate food from a measured test fight.',
     annotations: readOnly,
-    inputSchema: z.object({
-      language: languageInput,
-      maxHp: count.min(1), thresholdPercent: z.number().min(0).max(100).optional().describe('Defaults to the value displayed on the website.'),
-      incomingDamage: count,
-      food: z.object({
-        available: count, usedPerMinute: z.number().min(0).max(1e6), minutes: z.number().min(1).max(1e6),
-      }).strict().optional(),
-    }).strict(),
+    inputSchema: idleInput,
   }, async ({ maxHp, thresholdPercent: threshold, incomingDamage, food, language = 'en' }) => {
     const t = copyFor(language);
     const thresholdPercent = threshold ?? await readIdleThreshold();

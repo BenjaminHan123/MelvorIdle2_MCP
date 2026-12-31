@@ -4,7 +4,7 @@ import { chineseSearchEntries, searchTypesZh } from '../lib/chinese-search.ts';
 import { findEntries, type SearchEntry } from '../lib/search.ts';
 import { guideHref, responseLanguage, type GuideLanguage } from './language.ts';
 import { readIncome, readXp } from './presets.ts';
-import { calculatorPaths, calculatorUrl, readOptionalGuideJson, readOptionalWebsitePage, readWebsiteJson, readWebsitePage, websiteUrl } from './website.ts';
+import { calculatorPaths, calculatorUrl, parseWebsiteJson, readOptionalGuideJson, readOptionalWebsitePage, readWebsiteJsonText, readWebsitePage, websiteUrl } from './website.ts';
 
 export const wikiTypes = ['Item', 'Skill', 'Quest', 'Enemy', 'Dungeon', 'Hunting', 'Guide', 'Calculator', 'Recipe', 'Action', 'Income route'] as const;
 type WikiType = typeof wikiTypes[number];
@@ -61,24 +61,48 @@ export function parseWikiIndex(input: unknown) {
   });
 }
 
+const indexPath = '/search-index.json';
 const fallbackIndexTtlMs = 30_000;
-let fallbackIndex: { entries: ReturnType<typeof parseWikiIndex>; expiresAt: number } | undefined;
+// Keys belong to one published index or translation and expire with those entries.
+const normalizedText = new WeakMap<SearchEntry, string>();
+type WikiEntries = (SearchEntry & { id: string; questId?: string })[];
+let latestIndex: {
+  text: string;
+  entries: WikiEntries;
+  fallbackUntil: number;
+  localized?: { display: boolean; entries: WikiEntries };
+} | undefined;
 
 export async function readWikiIndex() {
-  const entries = parseWikiIndex(await readWebsiteJson('/search-index.json'));
-  fallbackIndex = { entries, expiresAt: Date.now() + fallbackIndexTtlMs };
+  // Always fetch the published index. Only reuse work for an identical response.
+  const text = await readWebsiteJsonText(indexPath);
+  if (latestIndex?.text === text) {
+    latestIndex.fallbackUntil = Date.now() + fallbackIndexTtlMs;
+    return latestIndex.entries;
+  }
+  const entries = parseWikiIndex(parseWebsiteJson(text, websiteUrl(indexPath).href));
+  latestIndex = { text, entries, fallbackUntil: Date.now() + fallbackIndexTtlMs };
   return entries;
+}
+
+function withChineseAliases(entries: WikiEntries, display: boolean) {
+  const index = latestIndex;
+  if (entries !== index?.entries) return chineseSearchEntries(entries, display);
+  if (index.localized?.display !== display) {
+    index.localized = { display, entries: chineseSearchEntries(entries, display) };
+  }
+  return index.localized.entries;
 }
 
 async function findFallbackEntry(type: WikiType, id: string) {
   const matches = (entry: { type: string; id: string }) => entry.type === type && entry.id === id;
-  const known = fallbackIndex && fallbackIndex.expiresAt > Date.now() && fallbackIndex.entries.find(matches);
+  const known = latestIndex && latestIndex.fallbackUntil > Date.now() && latestIndex.entries.find(matches);
   return known || (await readWikiIndex()).find(matches);
 }
 
 export const guideEntryPath = (type: string, id: string) => `/api/guide/v1/entries/${type.toLowerCase().replaceAll(' ', '-')}/${id}.json`;
 
-async function searchEntries(type?: string): Promise<(SearchEntry & { id: string; questId?: string })[]> {
+async function searchEntries(type?: string): Promise<WikiEntries> {
   if (type === 'Action') {
     const { presets } = await readXp();
     return presets.map(action => ({
@@ -101,9 +125,9 @@ export async function searchWiki(query: string, type: string | undefined, limit:
   const language = requestedLanguage ?? queryLanguage;
   const entries = await searchEntries(type);
   const localized = language === 'zh-Hans' || queryLanguage === 'zh-Hans'
-    ? chineseSearchEntries(entries, language === 'zh-Hans') : entries;
+    ? withChineseAliases(entries, language === 'zh-Hans') : entries;
   const candidates = type ? localized.filter(entry => entry.type === type) : localized;
-  const matches = findEntries(candidates, query);
+  const matches = findEntries(candidates, query, type === 'Action' || type === 'Income route' ? undefined : normalizedText);
   // A stable slug can differ from the displayed name (for example a collectible).
   const exactItem = candidates.find(entry => entry.type === 'Item' && entry.id === query);
   const page = pageOf(exactItem ? [exactItem, ...matches.filter(entry => entry !== exactItem)] : matches, limit, offset);

@@ -62,8 +62,12 @@ export function parseWebsiteJson(text: string, source: string): unknown {
   }
 }
 
+export async function readWebsiteJsonText(path: string) {
+  return (await readWebsite(path, 'application/json'))!;
+}
+
 export async function readWebsiteJson(path: string) {
-  return parseWebsiteJson((await readWebsite(path, 'application/json'))!, websiteUrl(path).href);
+  return parseWebsiteJson(await readWebsiteJsonText(path), websiteUrl(path).href);
 }
 
 export async function readOptionalGuideJson(path: string) {

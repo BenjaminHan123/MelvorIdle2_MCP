@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readXp } from '../src/mcp/presets.ts';
-import { createArticleReader, getWikiEntry, searchWiki } from '../src/mcp/wiki.ts';
+import { createArticleReader, getWikiEntry, readWikiIndex, searchWiki } from '../src/mcp/wiki.ts';
 import { load } from 'cheerio/slim';
 import { readWebsiteJson } from '../src/mcp/website.ts';
 import { createMcpHandler } from '@modelcontextprotocol/server';
@@ -65,6 +65,30 @@ test('wiki and calculators follow changes to the published pages without rebuild
   release = 3;
   await assert.rejects(readXp(), /HTTP 503/);
   await assert.rejects(searchWiki('ore alias', 'Item', 5, 0), /HTTP 503/);
+});
+
+test('identical public indexes reuse parsing while updates invalidate Chinese aliases immediately', async t => {
+  let body = JSON.stringify([{ title: 'Copper Bar', type: 'Item', href: '/items/copper-bar/' }]);
+  let reads = 0;
+  t.mock.method(globalThis, 'fetch', async (url: URL, options: RequestInit) => {
+    assert.equal(url.pathname, '/search-index.json');
+    assert.equal(options.cache, 'no-store');
+    reads++;
+    return new Response(body, { headers: { 'Content-Type': 'application/json' } });
+  });
+  const index = await readWikiIndex();
+  assert.equal(await readWikiIndex(), index);
+  const search = () => searchWiki('铜锭', 'Item', 5, 0);
+  assert.equal((await search()).entries[0].title, '铜锭（Copper Bar）');
+  assert.equal((await search()).entries[0].title, '铜锭（Copper Bar）');
+  body = body.replace('Copper Bar', 'Copper Ore').replace('copper-bar', 'copper-ore');
+  assert.equal((await search()).total, 0);
+  assert.equal((await searchWiki('铜矿石', 'Item', 5, 0)).entries[0].id, 'copper-ore');
+  body = '{';
+  await assert.rejects(search(), /missing or invalid/);
+  body = '[{}]';
+  await assert.rejects(search(), /unexpected format/);
+  assert.equal(reads, 8);
 });
 
 test('prefers the public guide JSON and filters its article blocks by section', async t => {
