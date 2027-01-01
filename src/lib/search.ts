@@ -1,4 +1,4 @@
-export type SearchEntry = { title: string; type: string; href: string; context?: string; keywords?: string };
+export type SearchEntry = { title: string; type: string; href: string; context?: string; keywords?: string; exactNames?: string[] };
 
 export const normalizeSearchText = (value: string) => value.toLowerCase().normalize('NFKD')
   .replace(/[\u0300-\u036f’']/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -15,7 +15,7 @@ export function findEntries<T extends SearchEntry>(entries: T[], query: string, 
     }
     if (!words.every(word => index.includes(word))) return [];
     const title = normalizeSearchText(entry.title);
-    const score = title === needle ? 0 : title.startsWith(needle) ? 1 : title.includes(needle) ? 2 : 3;
+    const score = title === needle || entry.exactNames?.includes(needle) ? 0 : title.startsWith(needle) ? 1 : title.includes(needle) ? 2 : 3;
     return [{ entry, score }];
   }).sort((a, b) => a.score - b.score
     || Number(a.entry.type === 'Quest step') - Number(b.entry.type === 'Quest step')

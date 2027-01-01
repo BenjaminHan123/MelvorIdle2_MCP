@@ -162,9 +162,19 @@ for (const mode of ['auto', 'legacy']) {
     const chineseGuide = (await call('get_wiki_entry', {
       type: 'Skill', id: 'smithing', section: 'copper-swords', language: 'zh-Hans',
     })).entry;
-    assert.equal(chineseGuide.language, 'zh-Hans');
-    assert.match(chineseGuide.url, /\/zh\/skills\/smithing\/#copper-swords$/);
-    assert(chineseGuide.blocks.entries.some(block => block.text.includes('铜剑')));
+    assert.equal(chineseGuide.language, 'en');
+    assert.equal(chineseGuide.sourceUrl, new URL('/skills/smithing/#copper-swords', registry.websiteUrl).href);
+    assert.match(chineseGuide.localizedUrl, /\/zh\/skills\/smithing\/#copper-swords$/);
+    assert(chineseGuide.blocks.entries.some(block => block.text.includes('Copper Swords')));
+    assert.equal(chineseGuide.terms['Copper Sword'], '铜制剑');
+    for (const [type, query, id] of [['Skill', '扒窃', 'thieving'], ['Quest', '寒地探秘', 'cold-plunge']]) {
+      assert.equal((await call('search_wiki', { type, query, limit: 1 })).entries[0].id, id);
+    }
+    const guild = { type: 'Guide', id: 'cooking', language: 'zh-Hans' };
+    const task = (await call('get_wiki_entry', { ...guild, section: 'cooking-task1' })).entry;
+    assert.equal(task.blocks.entries[0].zh.objective, '烹饪达到 10 级');
+    const ranks = (await call('get_wiki_entry', { ...guild, section: 'ranks', limit: 10 })).entry;
+    assert(ranks.blocks.entries.some(row => row.zh?.rank === '出师厨师' && row.zh.rewards.includes('烹饪熟练度 +30')));
     const englishFallback = (await call('get_wiki_entry', { type: 'Item', id: chineseItem.id, language: 'zh-Hans' })).entry;
     assert.equal(englishFallback.language, 'en');
     assert.equal(englishFallback.url, new URL('/items/copper-bar/', registry.websiteUrl).href);
@@ -174,7 +184,7 @@ for (const mode of ['auto', 'legacy']) {
     for (const field of ['skill', 'trainingSeconds', 'supplySeconds', 'finalXp']) {
       assert.equal(chinesePlan[field], skillPlan[field]);
     }
-    assert.match(chinesePlan.stages[1].action, /锻造铜剑/);
+    assert.match(chinesePlan.stages[1].action, /锻造铜制剑/);
     assert.equal(chinesePlan.shortages[0].quantity, 22);
     assert.match(chinesePlan.calculatorUrl, /\/zh\/tools\/xp-calculator\//);
 
@@ -188,7 +198,7 @@ for (const mode of ['auto', 'legacy']) {
     assert.equal(top.targetLevel, 6);
     assert.equal(top.firstStep.quantity, 22);
     assert.match(top.firstStep.action, /铜矿石/);
-    assert.match(top.levelMilestones[0], /铜剑/);
+    assert.match(top.levelMilestones[0], /铜制剑/);
     const stocked = await call('recommend_next_steps', {
       snapshot: { format: 'melvor2-guide-player-v1', source: 'guide-character',
         skills: Object.fromEntries(Object.entries(levels).map(([id, level]) => [id, { level }])),

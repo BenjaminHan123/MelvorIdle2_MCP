@@ -55,7 +55,7 @@
 
 省略 `section` 可以先查看目录。根据返回的章节 ID 选择 `stats` 查看属性、`uses` 查看用途。若 `blocks.nextOffset` 有值，将它作为下一次调用的 `offset`，保留相同的物品和章节，直到返回 `null`。引用来源时保留网址中 `#` 后面的部分，才能直接跳到系列页或分类页里的对应物品。
 
-当 `verification.status` 为 `pending` 时，先查看 `verification.pendingReason`。概率缺失不能按必得计算。`language` 设为 `zh-Hans` 后会优先使用已发布的中文攻略，只有英文资料时会标记为 `en`。
+当 `verification.status` 为 `pending` 时，先查看 `verification.pendingReason`。概率缺失不能按必得计算。`language` 设为 `zh-Hans` 后，1.6.0 的 `get_wiki_entry` 会附上游戏简中术语表 `terms`、可用的中文攻略链接 `localizedUrl` 和匹配的公会任务行译文 `zh`。中英文共用英文攻略和计算器数据，`language: "en"` 和 `sourceUrl` 标明原文语言与出处。助手根据术语表组织中文回答。
 
 ## 按我的进度规划
 

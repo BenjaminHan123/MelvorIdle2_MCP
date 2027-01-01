@@ -22,6 +22,7 @@ const data = {
 
 async function setup(t: TestContext) {
   const fetches = t.mock.method(globalThis, 'fetch', async (url: URL, options: RequestInit) => {
+    if (url.pathname === '/api/guide/v1/locales/zh-Hans.json') return new Response(null, { status: 404 });
     assert.equal(url.pathname, '/tools/xp-calculator/skill-data.json');
     assert.equal(options.body, undefined);
     return Response.json(data);
@@ -45,7 +46,8 @@ test('ranks independent routes by bank and gives a concrete next action using on
   const { recommend, fetches } = await setup(t);
   const levels = { mining: 2, smithing: 1, firemaking: 1, woodcutting: 2 };
   const first = await recommend({ levels, bank: { 'copper-ore': 20 }, language: 'zh-Hans', limit: 1 });
-  assert.equal(fetches.mock.callCount(), 1);
+  assert.deepEqual(fetches.mock.calls.map(call => call.arguments[0].pathname).sort(),
+    ['/api/guide/v1/locales/zh-Hans.json', '/tools/xp-calculator/skill-data.json']);
   assert.equal(first.recommendations.length, 1);
   const [plan] = first.recommendations;
   assert.equal(plan.skill, 'smithing');

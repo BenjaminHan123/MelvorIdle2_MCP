@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { dropEstimate, formatDropChance, idleCombatCheck, incomeEstimate, trainingPlan } from '../lib/calculators.ts';
-import { actionName, enemyName, itemName } from '../lib/chinese-names.ts';
+import { labelsFor } from './lexicon.ts';
 import { copyFor, guideHref, languageInput } from './language.ts';
 import { readDrops, readIdleThreshold, readIncome, readXp } from './presets.ts';
 import { id, ok, problem, readOnly } from './tool-result.ts';
@@ -76,6 +76,7 @@ export function registerCalculators(server: McpServer) {
     annotations: readOnly,
     inputSchema: xpInput,
   }, async ({ action, goal, language = 'en' }) => {
+    const { actionName, itemName } = await labelsFor(language);
     const t = copyFor(language);
     const published = action.mode === 'preset' || goal.mode === 'level' ? await readXp() : undefined;
     const preset = action.mode === 'preset' ? published?.presets.find(row => row.id === action.id) : undefined;
@@ -130,6 +131,7 @@ export function registerCalculators(server: McpServer) {
     annotations: readOnly,
     inputSchema: dropInput,
   }, async ({ kills, killsPerHour, costPerKillGp, drop, language = 'en' }) => {
+    const { enemyName, itemName } = await labelsFor(language);
     const t = copyFor(language);
     const preset = drop.mode === 'preset'
       ? (await readDrops()).find(row => row.key === `${drop.enemyId}:${drop.itemId}`) : undefined;
@@ -143,7 +145,7 @@ export function registerCalculators(server: McpServer) {
         directPerKill: preset!.directGp, otherLootPerKill: preset!.otherLootGp };
     const result = dropEstimate({ ...settings, attempts: kills, costPerKill: costPerKillGp, killsPerHour: killsPerHour ?? null });
     return ok({
-      calculatorUrl: calculatorUrl(calculatorPaths.drop, preset && drop.mode === 'preset' ? { enemy: drop.enemyId, item: drop.itemId } : {}),
+      calculatorUrl: calculatorUrl(guideHref(language, calculatorPaths.drop), preset && drop.mode === 'preset' ? { enemy: drop.enemyId, item: drop.itemId } : {}),
       drop: preset && drop.mode === 'preset' && { enemy: language === 'zh-Hans' ? enemyName(drop.enemyId, preset.enemy) : preset.enemy,
         enemyUrl: websiteUrl(preset.enemyHref).href, item: itemName(language, drop.itemId, preset.item),
         itemUrl: websiteUrl(preset.itemHref).href, version: preset.version },
@@ -161,6 +163,7 @@ export function registerCalculators(server: McpServer) {
     inputSchema: incomeInput,
   }, async ({ routeId, goalGp, language = 'en', ...overrides }) => {
     const t = copyFor(language);
+    const { gatheringName } = await labelsFor(language);
     const route = routeId ? (await readIncome()).find(preset => preset.id === routeId) : undefined;
     if (routeId && !route) return problem(t('Unknown Income route ID. Find routes with search_wiki and type Income route.',
       '未知收益路线 ID。请用 search_wiki 并将 type 设为 Income route 查找路线。'));
@@ -175,8 +178,8 @@ export function registerCalculators(server: McpServer) {
     }
     const result = incomeEstimate({ ...settings, activeSeconds, gatheringSeconds, directGp, otherGp, costsGp, goalGp });
     return ok({
-      calculatorUrl: calculatorUrl(calculatorPaths.gp, routeId ? { route: routeId } : {}),
-      route: route && { id: route.id, name: route.name, basis: route.basis, description: route.description },
+      calculatorUrl: calculatorUrl(guideHref(language, calculatorPaths.gp), routeId ? { route: routeId } : {}),
+      route: route && { id: route.id, name: gatheringName(language, route.name), basis: route.basis, description: route.description },
       inputs: { ...settings, goalGp }, ...result,
     });
   });

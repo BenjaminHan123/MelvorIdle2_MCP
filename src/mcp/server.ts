@@ -29,8 +29,8 @@ export function createGuideServer() {
     name: registry.name, title: registry.title, version: registry.version, websiteUrl: site.href,
   }, {
     instructions: 'Use search_wiki to resolve English or Simplified Chinese game names before calling tools with IDs. '
-      + '用户用中文提问时，工具支持 language: zh-Hans。沿用搜索返回的英文 type 和 ID，保留游戏内英文名。'
-      + 'If an article returns language en, cite the English source and summarize it in the user’s language. '
+      + '用户用中文提问时，工具支持 language: zh-Hans。沿用英文 type 和 ID，优先使用游戏简中术语。'
+      + 'Article evidence is English. For zh-Hans, use terms and row.zh labels to explain it in Simplified Chinese. Keep all numeric values, conditions and uncertainty. Cite sourceUrl and offer localizedUrl when present. '
       + 'For items use the returned URL including its fragment. Mention verification.pendingReason when relevant. Never assume unknown odds are guaranteed. '
       + 'For open-ended next steps use recommend_next_steps with shared progress, or read_local_player_save with recommend: {} when locally authorized. No target level is needed. Present alternatives, not a sequence. '
       + 'Use plan_skill_training for goals that can span several actions or unlock levels. '
@@ -45,7 +45,7 @@ export function createGuideServer() {
   }, async ({ query, type, limit, offset, language }) => ok(await searchWiki(query, type, limit, offset, language)));
   server.registerTool('get_wiki_entry', {
     title: 'Read a Melvor Idle 2 Wiki entry',
-    description: 'Read one published entry using its type and ID from search_wiki. Select a section from the outline, e.g. sources-and-drops, stats or uses. Pass blocks.nextOffset as offset for more rows in the same section. Catalog items include verification status and pending reasons when available. zh-Hans prefers Chinese and labels English fallback. Action and Income route return calculator presets.',
+    description: 'Read one published entry using its type and ID from search_wiki. Select a section from the outline, e.g. sources-and-drops, stats or uses. Pass blocks.nextOffset as offset for more rows in the same section. Catalog items include verification status and pending reasons when available. zh-Hans adds localized names, terms and guild translations to English evidence. Action and Income route return calculator presets.',
     annotations: readOnly,
     inputSchema: entryInput,
   }, async ({ type, id, section, limit, offset, language }) => {

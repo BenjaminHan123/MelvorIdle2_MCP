@@ -53,7 +53,7 @@ test('MCP training accepts Chinese skill names with identical numerical results'
     assert.equal(zh[key], en[key], key);
   }
   assert.deepEqual(zh.shortages, []);
-  assert.match(JSON.stringify(zh.stages), /熔炼铜锭/);
+  assert.match(JSON.stringify(zh.stages), /冶炼铜锭/);
   assert.match(String(zh.calculatorUrl), /\/zh\/tools\/xp-calculator\//);
   assert.match(String(zh.notes), /额外熔炼/);
 });

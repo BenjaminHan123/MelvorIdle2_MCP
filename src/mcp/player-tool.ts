@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { actionName, itemName, skillName } from '../lib/chinese-names.ts';
+import { labelsFor } from './lexicon.ts';
 import { playerSnapshot, type PlayerSnapshot } from '../lib/player-snapshot.ts';
 import { copyFor, guideHref, languageInput, type GuideLanguage } from './language.ts';
 import { readXp } from './presets.ts';
@@ -29,11 +29,12 @@ export async function describePlayerSnapshot(
   { itemIds, compare, language = 'en' }: { itemIds: string[]; compare?: z.infer<typeof snapshotQuery.compare>; language?: GuideLanguage },
 ) {
     const t = copyFor(language);
+    const { actionName, itemName, skillName } = await labelsFor(language);
     const result = {
       source: snapshot.source, saveVersion: snapshot.saveVersion, skills: snapshot.skills, totals: snapshot.totals,
       bankEntryCount: snapshot.bank && Object.keys(snapshot.bank).length,
       unmappedBankItems: snapshot.unmappedBankItems,
-      requestedBankItems: itemIds.map(id => ({ id, quantity: bankQuantity(snapshot, id) })),
+      requestedBankItems: itemIds.map(id => ({ id, quantity: bankQuantity(snapshot, id), ...(language === 'zh-Hans' && { name: itemName(language, id, id) }) })),
     };
     if (!compare) return ok(result);
     const { xp, presets } = await readXp();

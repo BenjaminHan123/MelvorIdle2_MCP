@@ -54,7 +54,7 @@ For example, call `get_wiki_entry` with the following arguments to see the mater
 
 Omit `section` to see the outline. Use the section IDs it lists, such as `stats` or `uses`. For more results, pass `blocks.nextOffset` as `offset` with the same item and section until it returns `null`. Keep the full source URL, including the fragment after `#`, to open the correct item on a shared page.
 
-When `verification.status` is `pending`, check `verification.pendingReason` before relying on a figure. A missing probability does not guarantee a drop. Set `language` to `zh-Hans` to request Simplified Chinese. English fallback entries are marked `en`.
+When `verification.status` is `pending`, check `verification.pendingReason` before relying on a figure. A missing probability does not guarantee a drop. Set `language` to `zh-Hans` to request Simplified Chinese. In 1.6.0, guide facts and calculator inputs come from the same English sources for both languages. `get_wiki_entry` keeps English evidence (`language: "en"`, `sourceUrl`) and adds `terms` from the game language pack, `localizedUrl` where available and `zh` labels for matched Mastery Guild rows. Use the returned labels when writing a Chinese answer.
 
 ## Plan with my own progress
 

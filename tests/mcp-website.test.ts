@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import game from '../src/data/game-zh.json' with { type: 'json' };
+import { presentArticle } from '../src/mcp/lexicon.ts';
 import { readXp } from '../src/mcp/presets.ts';
 import { createArticleReader, getWikiEntry, readWikiIndex, searchWiki } from '../src/mcp/wiki.ts';
 import { load } from 'cheerio/slim';
@@ -71,6 +73,7 @@ test('identical public indexes reuse parsing while updates invalidate Chinese al
   let body = JSON.stringify([{ title: 'Copper Bar', type: 'Item', href: '/items/copper-bar/' }]);
   let reads = 0;
   t.mock.method(globalThis, 'fetch', async (url: URL, options: RequestInit) => {
+    if (url.pathname === '/api/guide/v1/locales/zh-Hans.json') return new Response(null, { status: 404 });
     assert.equal(url.pathname, '/search-index.json');
     assert.equal(options.cache, 'no-store');
     reads++;
@@ -215,19 +218,16 @@ test('catalog cards preserve section URLs, verification and pagination across JS
   }
 });
 
-test('Chinese search resolves stable IDs and reads Chinese sections with English fallback', async t => {
+test('Chinese search resolves stable IDs and keeps English evidence without reading translated pages', async t => {
   const index = [
     { title: 'Copper Bar', type: 'Item', href: '/items/copper-bar/', context: 'materials' },
     { title: 'Smithing', type: 'Skill', href: '/skills/smithing/', context: 'Artisan' },
     { title: 'Forge Copper Sword', type: 'Recipe', href: '/skills/smithing/#recipe-artisan-coppersword', keywords: 'Copper Bar' },
   ];
-  let translatedPageAvailable = true;
+  const visited: string[] = [];
   t.mock.method(globalThis, 'fetch', async (url: URL) => {
     if (url.pathname === '/search-index.json') return Response.json(index);
-    if (url.pathname === '/zh/skills/smithing/' && translatedPageAvailable) {
-      return new Response(`<html lang="zh-Hans"><main id="content"><h2 id="copper-swords">怎么锻造铜剑</h2>
-        <p>每次锻造消耗 2 个铜锭。</p></main></html>`, { headers: { 'Content-Type': 'text/html' } });
-    }
+    visited.push(url.pathname);
     if (url.pathname.endsWith('/skill/smithing.json')) {
       const url = 'https://melvoridle2guide.com/skills/smithing/';
       return Response.json({ id: 'smithing', name: 'Smithing', url, sections: [], blocks: { entries: [
@@ -253,17 +253,16 @@ test('Chinese search resolves stable IDs and reads Chinese sections with English
 
   const local = await getWikiEntry('Skill', found.id, 'copper-swords', 10, 0, 'zh-Hans');
   assert(local && 'blocks' in local);
-  assert.equal(local.language, 'zh-Hans');
-  assert.match(local.url, /\/zh\/skills\/smithing\/#copper-swords$/);
-  assert(local.blocks.entries.some(block => block.text.includes('2 个铜锭')));
+  assert.equal(local.language, 'en');
+  assert.equal(local.url, 'https://melvoridle2guide.com/skills/smithing/#copper-swords');
+  assert.equal(local.name, '锻造（Smithing）');
+  assert('localizedUrl' in local && local.localizedUrl === found.url + '#copper-swords');
+  assert.deepEqual(local.blocks.entries.map(row => row.text), ['Two bars per sword.']);
   const fallback = await getWikiEntry('Skill', found.id, 'recipe-artisan-coppersword', 10, 0, 'zh-Hans');
   assert(fallback && 'blocks' in fallback);
   assert.equal(fallback.language, 'en');
   assert.deepEqual(fallback.blocks.entries.map(row => row.text), ['English-only recipe.']);
-  translatedPageAvailable = false;
-  const missingTranslation = await getWikiEntry('Skill', found.id, 'copper-swords', 10, 0, 'zh-Hans');
-  assert(missingTranslation && 'blocks' in missingTranslation);
-  assert.equal(missingTranslation.language, 'en');
+  assert(!visited.some(path => path.startsWith('/zh/')));
 });
 
 test('API and HTML agree on headed sections and keep quest lists separate', () => {
@@ -341,4 +340,31 @@ test('invalid guide data and unavailable servers remain distinct from a missing 
   await assert.rejects(getWikiEntry('Quest', 'trial', 'missing', 5, 0), { name: 'ZodError' });
   response = () => new Response(null, { status: 503 });
   await assert.rejects(getWikiEntry('Quest', 'trial', 'missing', 5, 0), /HTTP 503/);
+});
+
+test('live terminology changes preserve English facts and reject stale guild translations', async t => {
+  const url = 'https://melvoridle2guide.com/mastery-guilds/cooking/';
+  const row = { url: url + '#cooking-task1', text: 'Reach Cooking level 10', cells: ['Reach Cooking level 10'] };
+  const article = { name: 'Cooking Mastery Guild', url, blocks: { entries: [row] } };
+  let term = '烹饪';
+  let build = game.build;
+  const reads: string[] = [];
+  t.mock.method(globalThis, 'fetch', async (request: URL) => {
+    reads.push(request.pathname);
+    if (request.pathname.endsWith('zh-Hans.json')) {
+      return Response.json({ ...game, schema: 1, terms: { Cooking: term } });
+    }
+    return Response.json({ build, tasks: { 'cooking-task1': [row.text, '烹饪达到 10 级'] }, rewards: {} });
+  });
+  assert.equal(await presentArticle('Guide', article, 'en'), article);
+  assert.deepEqual(reads, []);
+  const localized = await presentArticle('Guide', article, 'zh-Hans');
+  assert('terms' in localized && localized.terms.Cooking === term);
+  assert.deepEqual(localized.blocks.entries, [{ ...row, zh: { objective: '烹饪达到 10 级' } }]);
+  term = '新译名';
+  build = '1';
+  const changed = await presentArticle('Guide', article, 'zh-Hans');
+  assert('terms' in changed && changed.terms.Cooking === term);
+  assert.deepEqual(changed.blocks.entries, [row]);
+  assert(reads.every(path => path.startsWith('/api/guide/v1/locales/')));
 });

@@ -26,6 +26,7 @@ export function calculatorUrl(path: string, params: Record<string, string | numb
 
 async function readWebsite(path: string | URL, contentType: string, optional = false) {
   const url = websiteUrl(path);
+  if (/^\/zh(?:\/|$)/.test(url.pathname)) throw new Error('Localized pages are links only.');
   url.hash = '';
   let failure: unknown;
   for (const timeout of [12_000, 8_000]) {

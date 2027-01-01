@@ -1,6 +1,8 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { actionName, chineseSkills, gatheringName, itemName, skillName } from '../lib/chinese-names.ts';
+import { legacyTermAliases } from '../lib/chinese-terms.ts';
+import { dictionaryFor } from './lexicon.ts';
+import { chineseSkills, namesFor } from '../lib/chinese-names.ts';
 import { courseSeconds, planMeasured, planRecipes, planThieving, type StageUsage } from '../lib/extra-skill-plan.ts';
 import { playerSnapshot, type PlayerSnapshot } from '../lib/player-snapshot.ts';
 import { hasSkillGate, measuredSkills, planCooking, planGathering, plannedSkills, type Product } from '../lib/skill-plan.ts';
@@ -13,7 +15,8 @@ import { calculatorPaths, calculatorUrl, readWebsiteJson, websiteUrl } from './w
 const quantity = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const level = z.number().int().min(1).max(99);
 const skills = z.enum(plannedSkills);
-const skillByName = new Map(plannedSkills.map(skill => [chineseSkills[skill], skill]));
+const skillByName = new Map(plannedSkills.flatMap(skill =>
+  [chineseSkills[skill], ...(legacyTermAliases[skill] ?? [])].map(name => [name, skill] as const)));
 
 export const skillTrainingInput = z.object({
   skill: z.enum([...plannedSkills, ...skillByName.keys()]).describe('Skill ID or Simplified Chinese name, such as smithing or 锻造.'),
@@ -50,15 +53,17 @@ type Stage = {
   successes?: number; maxHpPerFailure?: number; growthCycles?: number; sampleXpPerHour?: number;
 };
 
-export function trainingContext(data: PlannerData) {
-  return { data, items: new Map(data.items.map(item => [item.id, item])) };
+export function trainingContext(data: PlannerData, terms?: Awaited<ReturnType<typeof dictionaryFor>>) {
+  return { data, terms, items: new Map(data.items.map(item => [item.id, item])) };
 }
 
 export async function computeSkillTraining(input: z.infer<typeof skillTrainingInput>, snapshot: PlayerSnapshot | undefined = input.snapshot,
   context?: ReturnType<typeof trainingContext>) {
   const { current, targetLevel, sample, supplyRates } = input;
-  const skill = skillByName.get(input.skill) ?? skills.parse(input.skill);
   const language = responseLanguage(input.language, input.skill);
+  const terms = context?.terms ?? await dictionaryFor(language);
+  const { actionName, gatheringName, itemName, skillName } = namesFor(terms);
+  const skill = skillByName.get(input.skill) ?? skills.parse(input.skill);
   const t = copyFor(language);
   const skillLabel = skillName(language, skill, skill);
   const progress = current ?? snapshot?.skills?.[skill];

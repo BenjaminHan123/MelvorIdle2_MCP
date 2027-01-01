@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { actionName, gatheringName } from '../lib/chinese-names.ts';
+import { dictionaryFor } from './lexicon.ts';
+import { namesFor } from '../lib/chinese-names.ts';
 import { playerSnapshot, snapshotFormat, type PlayerSnapshot } from '../lib/player-snapshot.ts';
 import { cookingSuccess, measuredSkills, plannedSkills, type PlannedSkill } from '../lib/skill-plan.ts';
 import { skillPlanDataPath, type PlannerData } from '../lib/skill-plan-data.ts';
@@ -19,7 +20,8 @@ export const nextStepsInput = recommendationOptions.extend({
 
 type Plan = Exclude<Awaited<ReturnType<typeof computeSkillTraining>>, string>;
 
-function levelMilestones(data: PlannerData, skill: PlannedSkill, target: number, language: GuideLanguage) {
+function levelMilestones(data: PlannerData, skill: PlannedSkill, target: number, language: GuideLanguage, names: ReturnType<typeof namesFor>) {
+  const { actionName, gatheringName } = names;
   const groups: Partial<Record<PlannedSkill, { level: number; name: string }[]>> = { ...data, ...data.artisanRoutes };
   const actions = groups[skill] ?? [];
   return actions.filter(row => row.level === target).slice(0, 3).map(row => {
@@ -90,7 +92,8 @@ export async function recommendNextSteps(snapshot: PlayerSnapshot, limit: number
   const skills = plannedSkills.filter(skill => snapshot.skills?.[skill]);
   if (!skills.length) return problem(t('Share at least one supported skill level or total XP.',
     '请至少分享一项支持的技能等级或累计经验。'));
-  const context = trainingContext(await readWebsiteJson(skillPlanDataPath) as PlannerData);
+  const terms = await dictionaryFor(language);
+  const context = trainingContext(await readWebsiteJson(skillPlanDataPath) as PlannerData, terms);
   const { data } = context;
   const started = (skill: PlannedSkill) => {
     const value = snapshot.skills?.[skill];
@@ -123,7 +126,7 @@ export async function recommendNextSteps(snapshot: PlayerSnapshot, limit: number
     }
 
     const [priority, reason] = rankRoute(plan, started, t);
-    const milestones = levelMilestones(data, skill, targetLevel, language);
+    const milestones = levelMilestones(data, skill, targetLevel, language, namesFor(terms));
     candidates.push({ priority, seconds: plan.totalSeconds,
       result: { ...plan, reason, firstStep: firstStep(plan), levelMilestones: milestones } });
   }
