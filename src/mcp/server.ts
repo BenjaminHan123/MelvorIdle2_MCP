@@ -30,6 +30,7 @@ export function createGuideServer() {
   }, {
     instructions: 'Use search_wiki to resolve English or Simplified Chinese game names before calling tools with IDs. '
       + '用户用中文提问时，工具支持 language: zh-Hans。沿用英文 type 和 ID，优先使用游戏简中术语。'
+      + 'Use only authorized snapshot fields. Give concrete guidance from active objectives, remaining counts and food checks. Unknown, missing or unavailable groups never establish completion or safety. '
       + 'Article evidence is English. For zh-Hans, use terms and row.zh labels to explain it in Simplified Chinese. Keep all numeric values, conditions and uncertainty. Cite sourceUrl and offer localizedUrl when present. '
       + 'For items use the returned URL including its fragment. Mention verification.pendingReason when relevant. Never assume unknown odds are guaranteed. '
       + 'For open-ended next steps use recommend_next_steps with shared progress, or read_local_player_save with recommend: {} when locally authorized. No target level is needed. Present alternatives, not a sequence. '

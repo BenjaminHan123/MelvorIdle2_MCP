@@ -54,7 +54,7 @@ For example, call `get_wiki_entry` with the following arguments to see the mater
 
 Omit `section` to see the outline. Use the section IDs it lists, such as `stats` or `uses`. For more results, pass `blocks.nextOffset` as `offset` with the same item and section until it returns `null`. Keep the full source URL, including the fragment after `#`, to open the correct item on a shared page.
 
-When `verification.status` is `pending`, check `verification.pendingReason` before relying on a figure. A missing probability does not guarantee a drop. Set `language` to `zh-Hans` to request Simplified Chinese. In 1.6.0, guide facts and calculator inputs come from the same English sources for both languages. `get_wiki_entry` keeps English evidence (`language: "en"`, `sourceUrl`) and adds `terms` from the game language pack, `localizedUrl` where available and `zh` labels for matched Mastery Guild rows. Use the returned labels when writing a Chinese answer.
+When `verification.status` is `pending`, check `verification.pendingReason` before relying on a figure. A missing probability does not guarantee a drop. Set `language` to `zh-Hans` to request Simplified Chinese. Guide facts and calculator inputs come from the same English sources for both languages. `get_wiki_entry` keeps English evidence (`language: "en"`, `sourceUrl`) and adds `terms` from the game language pack, `localizedUrl` where available and `zh` labels for matched Mastery Guild rows. Use the returned labels when writing a Chinese answer.
 
 ## Plan with my own progress
 
@@ -107,9 +107,21 @@ Add the following to your client's MCP configuration if it uses `mcpServers`. Re
 }
 ```
 
-The flags in the example allow the assistant to read skill progress and bank counts. Add `--share-totals` only if you also want to share total level and GP. At least one share flag is required to enable local save reading. With the save selected, the assistant can call `read_local_player_save` with `{"recommend":{}}` to compare next steps on your device, or use `skillPlan` for a specific goal.
+The flags in the example allow the assistant to read skill progress and bank counts. Add `--share-totals` to share total level and GP together. At least one share flag is required to enable local save reading. With the save selected, the assistant can call `read_local_player_save` with `{"recommend":{}}` to compare next steps on your device, or use `skillPlan` for a specific goal.
 
 On Windows, the local server looks for offline and Steam saves under `%APPDATA%\Games By Malcs\Melvor Idle 2`. If it finds several, choose one by its last modified time when the assistant asks. If discovery finds nothing, or if you use another operating system, add `--save-file` and the absolute path to your `.sav` as two launch arguments. The decoder supports save formats 29–34, including saves from v0.11.7 through v0.11.9.
+
+## Choose the progress to share in 1.7.0
+
+Ask “What should I keep for my active quest? Which Guild tasks are nearly done?” Share quests, bank and Mastery Guild for that question. Share Slayer to check remaining kills or Agility to compare technique levels with course requirements.
+
+The browser offers 12 groups. Local stdio leaves save access off by default. Add one launch flag per group. Use `--share-all` only if you want the assistant to receive every supported group.
+
+- `--share-skills`, `--share-bank`, `--share-totals` (total level and GP)
+- `--share-currencies` (including GP), `--share-quests`, `--share-astrology`, `--share-agility`
+- `--share-mastery-guild`, `--share-slayer`, `--share-pets`, `--share-bonfire`, `--share-loadout`
+
+The original three groups still work. Results use `guidance` for matched goals. Training plans set aside known hand-ins for active quests before using bank stock. The catalog covers 17 main quests. Guild suggestions compare reported counters, up to ten per skill. Check equipment and additional unlock conditions in game. Failed optional sections appear in `unavailableGroups` when authorized. Unshared or missing progress stays unknown.
 
 ## Where the data comes from
 

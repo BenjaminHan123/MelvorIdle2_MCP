@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { playerSnapshot, projectNativeSave, type SnapshotGroup } from '../lib/player-snapshot.ts';
+import { playerSnapshot, projectNativeSave, snapshotGroups, groupLabels, type SnapshotGroup } from '../lib/player-snapshot.ts';
 import { defaultSaveRoot, findDefaultSaves, LocalSaveError, readLocalSave } from './local-save.ts';
 import { describePlayerSnapshot, snapshotQuery } from './player-tool.ts';
 import { readSaveMapping } from './save-mapping.ts';
@@ -52,9 +52,14 @@ export function registerLocalPlayerTool(server: McpServer, { groups, manualPath 
       const reason = error instanceof LocalSaveError ? error.message : t('The file is unavailable.', '文件不可用。');
       return problem(`${t('Could not read the local save.', '无法读取本地存档。')} ${reason} ${fallback}`);
     }
-    const mapping = groups.has('skills') || groups.has('bank') ? await readSaveMapping() : undefined;
-    const snapshot = playerSnapshot.parse(projectNativeSave(save, groups, mapping?.skillIds ?? [],
-      nativeId => mapping?.itemIdFor(nativeId)));
+    const mapping = groups.has('skills') || groups.has('bank') || groups.has('loadout') ? await readSaveMapping() : undefined;
+    const snapshot = projectNativeSave(save, groups, mapping?.skillIds ?? [],
+      nativeId => mapping?.itemIdFor(nativeId));
+    if (!snapshotGroups.some(group => snapshot[group] !== undefined)) {
+      const failed = snapshot.unavailableGroups?.map(group => t(...groupLabels[group])).join(', ');
+      return problem(t('No authorized data could be read.', '未能读取任何已授权的数据。') + (failed ? ' ' + failed : ''));
+    }
+    playerSnapshot.parse(snapshot);
     if (recommend) return recommendNextSteps(snapshot, recommend.limit, language);
     if (skillPlan) return describeSkillTraining({ ...skillPlan, language }, snapshot);
     return describePlayerSnapshot(snapshot, query);

@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { legacyTermAliases } from '../lib/chinese-terms.ts';
+import { techniqueLevels, progressAdvice } from './progress.ts';
 import { dictionaryFor } from './lexicon.ts';
 import { chineseSkills, namesFor } from '../lib/chinese-names.ts';
 import { courseSeconds, planMeasured, planRecipes, planThieving, type StageUsage } from '../lib/extra-skill-plan.ts';
@@ -33,7 +34,7 @@ export const skillTrainingInput = z.object({
   cookingProficiencyBonus: z.number().min(-1000).max(1000).default(0),
   farmingPlots: z.number().int().min(1).max(10).default(1).describe('Owned allotment plots to plant in parallel.'),
   astrologyRequirementsMet: z.boolean().default(false).describe('Set only if the player confirms the secondary skill requirements are met.'),
-  agilityTechniques: z.object({ climbing: level.optional(), jumping: level.optional(), evading: level.optional() }).strict().optional(),
+  agilityTechniques: z.object({ climbing: level.optional(), jumping: level.optional(), evading: level.optional(), balancing: level.optional(), rappelling: level.optional() }).strict().optional(),
   sample: z.object({
     minutes: z.number().min(0.01).max(1e6),
     xp: z.number().min(0.0001).max(1e9),
@@ -53,8 +54,8 @@ type Stage = {
   successes?: number; maxHpPerFailure?: number; growthCycles?: number; sampleXpPerHour?: number;
 };
 
-export function trainingContext(data: PlannerData, terms?: Awaited<ReturnType<typeof dictionaryFor>>) {
-  return { data, terms, items: new Map(data.items.map(item => [item.id, item])) };
+export function trainingContext(data: PlannerData, terms?: Awaited<ReturnType<typeof dictionaryFor>>, guidance?: Awaited<ReturnType<typeof progressAdvice>>) {
+  return { data, terms, guidance, items: new Map(data.items.map(item => [item.id, item])) };
 }
 
 export async function computeSkillTraining(input: z.infer<typeof skillTrainingInput>, snapshot: PlayerSnapshot | undefined = input.snapshot,
@@ -90,11 +91,22 @@ export async function computeSkillTraining(input: z.infer<typeof skillTrainingIn
     value.xp === undefined ? value.level! : getLevel(value.xp)]));
   Object.assign(levels, input.otherLevels);
   const bank = Object.assign(Object.create(null) as Record<string, number>, snapshot?.bank, input.bank);
+  const guidance = context ? context.guidance : snapshot && await progressAdvice(snapshot, language, terms);
+  const reserved: Record<string, number> = Object.create(null);
+  for (const [item, required] of Object.entries(guidance?.quests?.handIns ?? {})) {
+    if (!bank[item]) continue;
+    const hold = Math.min(required, bank[item]);
+    bank[item] -= hold;
+    reserved[item] = hold;
+  }
+  const techniques = { ...techniqueLevels(snapshot), ...input.agilityTechniques };
   const settings = { thresholds, currentXp: originalXp, targetLevel, bank };
   const materials: (StageUsage & { smelted?: number })[] = [];
   const stages: Stage[] = [];
   const shortages: Shortage[] = [];
   const notes: string[] = [];
+  if (Object.keys(reserved).length) notes.push(t('Active quest hand-ins are reserved before using bank stock.',
+    '优先为进行中的任务预留交付物品，再抵扣仓库库存。'));
   const itemInfo = (id: string) => {
     const item = items.get(id);
     const name = itemName(language, id, item?.name ?? id);
@@ -171,7 +183,7 @@ export async function computeSkillTraining(input: z.infer<typeof skillTrainingIn
     const actions = skill === 'astrology' ? data.astrology
       .filter(row => input.astrologyRequirementsMet || hasSkillGate(row.requirements, levels))
       .map(row => ({ ...row, products: [{ item: 'knowledge', perAction: row.knowledge }] }))
-      : skill === 'agility' ? data.agility.map(row => ({ ...row, seconds: courseSeconds(row, input.agilityTechniques ?? {}), products: [] }))
+      : skill === 'agility' ? data.agility.map(row => ({ ...row, seconds: courseSeconds(row, techniques), products: [] }))
       : data[skill as 'mining' | 'fishing' | 'woodcutting'];
     if (!actions.some(row => row.level <= currentLevel)) {
       const gates = data.astrology.filter(row => row.level <= currentLevel).flatMap(row => row.requirements)
@@ -226,6 +238,9 @@ export async function computeSkillTraining(input: z.infer<typeof skillTrainingIn
   }
 
   return { skill, ...(language === 'zh-Hans' && { skillName: skillLabel }),
+    ...(Object.keys(reserved).length && { reservedForQuests: reserved }),
+    ...(skill === 'agility' && { techniqueLevels: techniques }),
+    ...(!context && guidance && { guidance }),
     mode: measured ? 'measured' : 'automatic', currentLevel, currentXp: originalXp, targetLevel, remainingXp,
     xpGained, finalXp: originalXp + xpGained, trainingSeconds, smeltingSeconds, knownSupplySeconds, supplySeconds,
     totalSeconds: supplySeconds === null ? null : trainingSeconds + supplySeconds, conditionalOnAccess,

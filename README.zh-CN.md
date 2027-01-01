@@ -55,7 +55,7 @@
 
 省略 `section` 可以先查看目录。根据返回的章节 ID 选择 `stats` 查看属性、`uses` 查看用途。若 `blocks.nextOffset` 有值，将它作为下一次调用的 `offset`，保留相同的物品和章节，直到返回 `null`。引用来源时保留网址中 `#` 后面的部分，才能直接跳到系列页或分类页里的对应物品。
 
-当 `verification.status` 为 `pending` 时，先查看 `verification.pendingReason`。概率缺失不能按必得计算。`language` 设为 `zh-Hans` 后，1.6.0 的 `get_wiki_entry` 会附上游戏简中术语表 `terms`、可用的中文攻略链接 `localizedUrl` 和匹配的公会任务行译文 `zh`。中英文共用英文攻略和计算器数据，`language: "en"` 和 `sourceUrl` 标明原文语言与出处。助手根据术语表组织中文回答。
+当 `verification.status` 为 `pending` 时，先查看 `verification.pendingReason`。概率缺失不能按必得计算。`language` 设为 `zh-Hans` 后，`get_wiki_entry` 会附上游戏简中术语表 `terms`、可用的中文攻略链接 `localizedUrl` 和匹配的公会任务行译文 `zh`。中英文共用英文攻略和计算器数据，`language: "en"` 和 `sourceUrl` 标明原文语言与出处。助手根据术语表组织中文回答。
 
 ## 按我的进度规划
 
@@ -114,6 +114,27 @@ npm ci
 Windows 默认在 `%APPDATA%\Games By Malcs\Melvor Idle 2` 下查找离线及 Steam 存档。发现多个存档时，按最后修改时间选择。其他系统或未找到存档时，在 `args` 中依次追加 `--save-file` 和 `.sav` 文件的绝对路径，作为两个独立参数。选定存档后，助手可向 `read_local_player_save` 传入 `{"recommend":{},"language":"zh-Hans"}`，在本机比较下一步的选择。有明确目标时可传入 `skillPlan` 计算训练路线。
 
 当前支持存档格式 29 至 34，包含游戏 v0.11.7 至 v0.11.9 的存档。
+
+## 1.7.0 按需分享角色进度
+
+想知道「当前任务要留哪些材料，哪些公会任务快做完了」，可以只分享任务、仓库和精通公会。分享屠杀者进度可以查还要击杀几只，分享灵巧进度可以对照技巧等级和赛道要求。
+
+网页提供 12 组选项。本地 stdio 默认关闭存档读取，按需要添加启动参数。只有愿意把全部支持的分组交给助手时才使用 `--share-all`。
+
+- 技能 `--share-skills`
+- 仓库 `--share-bank`
+- 总等级和金币 `--share-totals`
+- 货币（含金币） `--share-currencies`
+- 任务 `--share-quests`
+- 星象学 `--share-astrology`
+- 灵巧 `--share-agility`
+- 精通公会 `--share-mastery-guild`
+- 屠杀者 `--share-slayer`
+- 宠物 `--share-pets`
+- 篝火 `--share-bonfire`
+- 配装 `--share-loadout`
+
+旧版三组数据仍可使用。结果中的 `guidance` 展示可匹配的进度。练级规划先从库存预留当前任务的已知交付物，任务对照覆盖 17 个主线任务。公会建议按已分享的计数进度比较，每项技能最多取 10 条。装备和额外解锁条件仍需在游戏内确认。已授权但无法读取的可选分组会列入 `unavailableGroups`，未分享或缺失的进度保持未知。
 
 ## 数据来源
 

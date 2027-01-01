@@ -93,6 +93,7 @@ export function namesFor(data: GameTerms) {
     chineseSubject, gatheringName, actionName,
     itemName: (lang: GuideLanguage, id: string, en: string) => nameIn(lang, chineseItems, id, en),
     skillName: (lang: GuideLanguage, id: string, en: string) => nameIn(lang, data.skills, id, en),
+    questName: (id: string, en: string) => nameIn('zh-Hans', data.quests, id, en),
     enemyName: (id: string, en: string) => nameIn('zh-Hans', chineseEnemies, id, en),
   };
 }

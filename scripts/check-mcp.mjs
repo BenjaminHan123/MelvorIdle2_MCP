@@ -156,6 +156,42 @@ for (const mode of ['auto', 'legacy']) {
     const idleDefault = await call('check_idle_combat', { maxHp: 400, incomingDamage: 101 });
     assert(Number.isFinite(idleDefault.thresholdPercent));
 
+    const sampleProgress = {
+      format: 'melvor2-guide-player-v1', source: 'game-save', saveVersion: 34,
+      skills: { agility: { level: 1 } }, bank: { 'stone-arrows': 9, shrimp: 0 }, unmappedBankItems: 0,
+      totals: { totalLevel: 10, gp: '10' }, currencies: { 'MelvorBase:GoldPieces': '10' },
+      quests: { completed: [], claimed: [], active: [{ id: 'MelvorBase:MQ1', steps: [{ id: '0', state: 'active',
+        tasks: [{ id: '0', state: 'active', goals: [] }] }] }] },
+      astrology: { studied: 'MelvorBase:Deedree', constellations: { 'MelvorBase:Deedree': { minor: [], major: [], knowledge: 42 } } },
+      agility: { techniques: { 'MelvorBase:Climbing': { xp: 150 } } },
+      masteryGuild: { smithing: { tasksTotal: 1, goalTasksTotal: 1, goalTasksCompleted: 0, triggerTasksMet: 0,
+        inProgress: [{ id: 'MelvorBase:SmithingTask1', progress: 472 }] } },
+      slayer: { active: [{ master: 'MelvorBase:Kuren', enemy: 'MelvorBase:Golbin', length: 20, progress: 7, extended: false, autoSlayer: false }] },
+      pets: { unlocked: [{ id: 'MelvorBase:Andy', skill: 'smithing' }], totalTracked: 25 },
+      bonfire: { isActive: true, paused: false, maxTicks: 100, ticksLeft: 25, fractionLeft: 0.25 },
+      loadout: { equipment: [], toolbelt: [], food: 'shrimp' },
+    };
+    const { guidance } = await call('read_player_save', { snapshot: sampleProgress, language: 'zh-Hans' });
+    assert.deepEqual(guidance.warnings, []);
+    assert.equal(guidance.wallet[0].amount, '10');
+    assert.equal(guidance.quests.active[0].objectives[0].remaining, 15);
+    assert.equal(guidance.masteryGuild.closest[0].remaining, 28);
+    assert.match(guidance.masteryGuild.closest[0].objective, /[\u4e00-\u9fff]/u);
+    assert.equal(guidance.slayer[0].remaining, 13);
+    assert.equal(guidance.loadout.foodStock, 0);
+    assert.equal(guidance.bonfire.percentLeft, 25);
+    assert.equal(guidance.astrology.constellations[0].missingMajor.length, 4);
+    assert.match(guidance.pets.unlocked[0], /安迪/);
+    const skillArgs = { skill: 'agility', targetLevel: 2, snapshot: sampleProgress };
+    const agility = await call('plan_skill_training', skillArgs);
+    assert.equal(agility.techniqueLevels.climbing, 2);
+    assert.equal(agility.reservedForQuests['stone-arrows'], 9);
+    assert.equal((await call('plan_skill_training', { ...skillArgs, language: 'zh-Hans' })).trainingSeconds, agility.trainingSeconds);
+    const { quests, ...partial } = sampleProgress;
+    const incomplete = await call('recommend_next_steps', { snapshot: { ...partial, unavailableGroups: ['quests'] } });
+    assert(incomplete.guidance.warnings.length && !incomplete.guidance.quests);
+    assert.equal(incomplete.guidance.slayer[0].remaining, 13);
+
     const chineseItem = (await call('search_wiki', { type: 'Item', query: '铜锭', limit: 1 })).entries[0];
     assert.equal(chineseItem.id, 'copper-bar');
     assert.equal(chineseItem.title, '铜锭（Copper Bar）');

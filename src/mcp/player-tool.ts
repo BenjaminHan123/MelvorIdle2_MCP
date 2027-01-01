@@ -1,6 +1,8 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { labelsFor } from './lexicon.ts';
+import { dictionaryFor } from './lexicon.ts';
+import { namesFor } from '../lib/chinese-names.ts';
+import { extendedFields, progressAdvice } from './progress.ts';
 import { playerSnapshot, type PlayerSnapshot } from '../lib/player-snapshot.ts';
 import { copyFor, guideHref, languageInput, type GuideLanguage } from './language.ts';
 import { readXp } from './presets.ts';
@@ -29,8 +31,11 @@ export async function describePlayerSnapshot(
   { itemIds, compare, language = 'en' }: { itemIds: string[]; compare?: z.infer<typeof snapshotQuery.compare>; language?: GuideLanguage },
 ) {
     const t = copyFor(language);
-    const { actionName, itemName, skillName } = await labelsFor(language);
+    const terms = await dictionaryFor(language);
+    const { actionName, itemName, skillName } = namesFor(terms);
+    const guidance = await progressAdvice(snapshot, language, terms);
     const result = {
+      ...extendedFields(snapshot), ...(snapshot.unavailableGroups && { unavailableGroups: snapshot.unavailableGroups }), guidance,
       source: snapshot.source, saveVersion: snapshot.saveVersion, skills: snapshot.skills, totals: snapshot.totals,
       bankEntryCount: snapshot.bank && Object.keys(snapshot.bank).length,
       unmappedBankItems: snapshot.unmappedBankItems,
@@ -58,9 +63,11 @@ export async function describePlayerSnapshot(
         actions, baseSeconds: actions === null ? null : actions * action.seconds,
         materials: action.materials.map(row => {
           const stock = bankQuantity(snapshot, row.item);
+          const reserve = guidance?.quests?.handIns[row.item] ?? 0;
           const required = actions === null ? null : actions * row.count;
           return { id: row.item, name: itemName(language, row.item, row.name), url: websiteUrl(row.href).href, perBatch: row.count, stock, required,
-            missing: stock === null || required === null ? null : Math.max(0, required - stock) };
+            ...(reserve && { reservedForQuests: reserve }),
+            missing: stock === null || required === null ? null : Math.max(0, required - Math.max(0, stock - reserve)) };
         }),
         calculatorUrl: calculatorUrl(guideHref(language, calculatorPaths.xp), { action: action.id }),
         notes: t('Null values indicate progress or quantities absent from the shared snapshot. The comparison uses published base recipe rates.',
@@ -72,7 +79,7 @@ export async function describePlayerSnapshot(
 export function registerPlayerTool(server: McpServer) {
   server.registerTool('read_player_save', {
     title: 'Read authorized player progress',
-    description: 'Read only the player snapshot JSON that the player explicitly shared from My character. Use itemIds to inspect selected bank counts, or compare a published recipe against the shared skill XP and bank. Never ask for a raw save string or a file path.',
+    description: 'Read only the player snapshot JSON that the player explicitly shared from My character. Use guidance for claimable quests, hand-ins, guild counters, Slayer kills left, techniques, pets, nodes, wallet, bonfire and equipment checks. Use itemIds to inspect selected bank counts, or compare a published recipe against the shared skill XP and bank. Never ask for a raw save string or a file path.',
     annotations: readOnly,
     inputSchema: playerInput,
   }, async ({ snapshot, ...query }) => describePlayerSnapshot(snapshot, query));
